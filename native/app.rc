@@ -1,0 +1,4 @@
+1 ICON "AiUsage.ico"
+// 24 is RT_MANIFEST. This script is compiled without the Windows headers.
+1 24 "app.manifest"
+101 RCDATA "AiUsage.Worker.exe"

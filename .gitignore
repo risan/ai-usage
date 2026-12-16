@@ -1,0 +1,4 @@
+# Output from build.ps1
+/bin/
+/.build/
+/.tools/

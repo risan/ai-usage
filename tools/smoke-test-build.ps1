@@ -25,9 +25,14 @@ function New-SmokeProject {
     $nativeDirectory = Join-Path $Path 'native'
     New-Item -ItemType Directory -Path $nativeDirectory -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $projectRoot 'native\app.rc') -Destination $nativeDirectory
+    foreach ($file in @('worker.c', 'worker.h')) {
+        Copy-Item -LiteralPath (Join-Path $projectRoot "native\$file") -Destination $nativeDirectory
+    }
 
     @'
+#include <stdio.h>
 #include <windows.h>
+#include "worker.h"
 
 BOOL dump_worker_resource(HINSTANCE instance);
 
@@ -39,7 +44,26 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     if (!FindResourceW(instance, MAKEINTRESOURCEW(1), RT_MANIFEST) || !IsProcessDPIAware()) {
         return 2;
     }
-    return dump_worker_resource(instance) ? 0 : 3;
+    if (!dump_worker_resource(instance)) {
+        return 3;
+    }
+
+    wchar_t directory[MAX_PATH];
+    DWORD length = GetCurrentDirectoryW(MAX_PATH, directory);
+    if (!length || length >= MAX_PATH || !SetEnvironmentVariableW(L"LOCALAPPDATA", directory)) {
+        return 4;
+    }
+
+    const wchar_t *modes[] = {L"--collect", L"--diagnose", L"--view 0 1 -1 0", L"--claude-status", L"--settings"};
+    for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); ++i) {
+        int result = run_worker(modes[i], NULL);
+        if (result != 0) {
+            fprintf(stderr, "%ls returned %d (10 = startup flags, 11 = redirected input, 12 = missing mode)\n",
+                    modes[i], result);
+            return 5;
+        }
+    }
+    return 0;
 }
 '@ | Set-Content -LiteralPath (Join-Path $nativeDirectory 'main.c') -Encoding Ascii
 
@@ -71,13 +95,48 @@ BOOL dump_worker_resource(HINSTANCE instance)
 
     @'
 using System;
+using System.Runtime.InteropServices;
 
 internal static class StubEntryPoint
 {
-    [STAThread]
-    private static void Main()
+    [StructLayout(LayoutKind.Sequential)]
+    private struct StartupInfo
     {
-        Console.WriteLine("AiUsage build smoke test");
+        public uint Size;
+        public IntPtr Reserved, Desktop, Title;
+        public uint X, Y, XSize, YSize, XCountChars, YCountChars, FillAttribute, Flags;
+        public ushort ShowWindow, Reserved2Size;
+        public IntPtr Reserved2, StdInput, StdOutput, StdError;
+    }
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    private static extern void GetStartupInfoW(out StartupInfo startup);
+
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        if (args.Length == 0) return 12;
+
+        const uint STARTF_USESHOWWINDOW = 0x1, STARTF_FORCEOFFFEEDBACK = 0x80, STARTF_USESTDHANDLES = 0x100;
+        const ushort SW_HIDE = 0, SW_SHOWNORMAL = 1;
+        bool settings = args[0] == "--settings";
+        bool redirect = args[0] == "--claude-status";
+        uint expected = STARTF_USESHOWWINDOW;
+        if (!settings) expected |= STARTF_FORCEOFFFEEDBACK;
+        if (redirect) expected |= STARTF_USESTDHANDLES;
+
+        StartupInfo startup;
+        GetStartupInfoW(out startup);
+        const uint mask = STARTF_USESHOWWINDOW | STARTF_FORCEOFFFEEDBACK | STARTF_USESTDHANDLES;
+        if ((startup.Flags & mask) != expected || startup.ShowWindow != (settings ? SW_SHOWNORMAL : SW_HIDE)) {
+            return 10;
+        }
+        if (redirect) {
+            if (Console.ReadLine() != "worker stdin") return 11;
+            Console.WriteLine("worker stdout");
+            Console.Error.WriteLine("worker stderr");
+        }
+        return 0;
     }
 }
 '@ | Set-Content -LiteralPath (Join-Path $Path 'Stub.cs') -Encoding UTF8
@@ -118,9 +177,20 @@ function Invoke-SmokeBuild {
         throw 'AiUsage.exe must be a native x64 Windows GUI executable.'
     }
 
-    $process = Start-Process -FilePath $executable -WorkingDirectory $Path -WindowStyle Hidden -Wait -PassThru
+    $stdinPath = Join-Path $Path 'stdin.txt'
+    $stdoutPath = Join-Path $Path 'stdout.txt'
+    $stderrPath = Join-Path $Path 'stderr.txt'
+    Set-Content -LiteralPath $stdinPath -Value 'worker stdin' -Encoding ASCII
+    $process = Start-Process -FilePath $executable -WorkingDirectory $Path -WindowStyle Hidden `
+        -RedirectStandardInput $stdinPath -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath `
+        -Wait -PassThru
     if ($process.ExitCode -ne 0) {
-        throw "Native resource retrieval failed with exit code $($process.ExitCode) (1 = icon, 2 = manifest, 3 = worker)."
+        $details = Get-Content -LiteralPath $stderrPath -Raw
+        throw "Native smoke host exited with code $($process.ExitCode) (1 = icon, 2 = manifest, 3 = worker resource, 4 = test directory, 5 = worker launch). $details"
+    }
+    if ([IO.File]::ReadAllText($stdoutPath).TrimEnd() -cne 'worker stdout' -or
+        [IO.File]::ReadAllText($stderrPath).TrimEnd() -cne 'worker stderr') {
+        throw 'The worker did not write the expected redirected output and error messages.'
     }
 
     $workerPath = Join-Path $Path '.build\AiUsage.Worker.exe'
@@ -165,7 +235,7 @@ try {
     New-SmokeProject -Path $withWslRoot -IncludeWslHistory $true
     Invoke-SmokeBuild -Path $withWslRoot -ExpectWslResource $true
 
-    Write-Output 'Build smoke test passed (native GUI, Win32 resources, and optional WSL worker payload).'
+    Write-Output 'Build smoke test passed (native GUI, Win32 resources, optional WSL worker payload, and worker launch with redirected streams).'
 }
 finally {
     if (Test-Path -LiteralPath $temporaryRoot) {

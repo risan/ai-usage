@@ -380,7 +380,7 @@ static BOOL redirect_streams(ChildStartup *startup)
         return FALSE;
 
     startup->info.StartupInfo.cb = sizeof(startup->info);
-    startup->info.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    startup->info.StartupInfo.dwFlags |= STARTF_USESTDHANDLES;
     startup->info.StartupInfo.hStdInput = startup->streams[0];
     startup->info.StartupInfo.hStdOutput = startup->streams[1];
     startup->info.StartupInfo.hStdError = startup->streams[2];
@@ -439,10 +439,10 @@ int run_worker(const wchar_t *args, HWND owner)
     wchar_t *environment = worker_environment();
     ChildStartup startup = {0};
     startup.info.StartupInfo.cb = sizeof(STARTUPINFOW);
-    if (settings) {
-        startup.info.StartupInfo.dwFlags = STARTF_USESHOWWINDOW;
-        startup.info.StartupInfo.wShowWindow = SW_SHOWNORMAL;
-    }
+    startup.info.StartupInfo.dwFlags = STARTF_USESHOWWINDOW;
+    startup.info.StartupInfo.wShowWindow = settings ? SW_SHOWNORMAL : SW_HIDE;
+    if (!settings)
+        startup.info.StartupInfo.dwFlags |= STARTF_FORCEOFFFEEDBACK;
     HANDLE job = settings ? NULL : worker_job();
     DWORD flags = CREATE_UNICODE_ENVIRONMENT;
     if (!settings)

@@ -1,24 +1,24 @@
 # AiUsage
 
-AiUsage builds as one portable Windows executable at `bin\AiUsage.exe`. The executable contains the native Win32 C tray and dashboard plus an embedded .NET Framework 4.8 worker. The native dashboard reads an atomic `dashboard.tsv` snapshot. The worker is staged under `%LOCALAPPDATA%\AiUsage\Worker`, starts when collection, refresh, provider CLI work, or Settings needs it, and exits when its task finishes. There is no persistent service. Refreshes, provider CLIs, and Settings can use more memory while active, depending on the work being done.
+AiUsage tracks AI subscription quotas and local usage from a portable Windows tray app.
 
-## Run it
+## Download and install
 
-Double-click `bin\AiUsage.exe`. If the executable is not there yet, build it with the steps below.
+Requires x64 Windows and .NET Framework 4.8 or later.
 
-Ubuntu under WSL is optional. From this repository in WSL, you can launch the Windows app with:
+1. [Download AiUsage.exe](https://github.com/risan/ai-usage/releases/latest/download/AiUsage.exe) from the latest GitHub release. Sign in to GitHub with access to the private repository to view the [release page](https://github.com/risan/ai-usage/releases/latest) and download its assets.
+2. Download `SHA256SUMS.txt` from the same release. In PowerShell, run `Get-FileHash -LiteralPath .\AiUsage.exe -Algorithm SHA256` from the download folder. Check that the hash matches the `AiUsage.exe` entry in `SHA256SUMS.txt` before running the file.
+3. Move `AiUsage.exe` to a permanent folder, such as `%LOCALAPPDATA%\Programs\AiUsage`, and double-click it.
+
+To update, download and verify the new executable, right-click the AiUsage tray icon and choose **Exit**, then replace `AiUsage.exe` at the same path and launch it again. The Claude and Antigravity status-line hooks refer to that path.
+
+From WSL, open the Windows folder containing `AiUsage.exe` and run:
 
 ```bash
-./bin/AiUsage.exe >/dev/null 2>&1 &
+./AiUsage.exe >/dev/null 2>&1 &
 ```
 
-Or use the quoted Windows-drive path and replace `YOUR_WINDOWS_USER`:
-
-```bash
-"/mnt/c/Users/YOUR_WINDOWS_USER/projects/ai-usage/bin/AiUsage.exe" >/dev/null 2>&1 &
-```
-
-The dashboard starts a refresh automatically. Use **Refresh now** to refresh on demand. Closing the dashboard hides it in the notification area. Right-click the tray icon and choose **Exit** to quit. Double-click the tray icon to reopen it. Launching the executable again focuses the existing instance.
+The dashboard starts a refresh automatically. Use **Refresh now** to refresh on demand. Closing the dashboard hides it in the notification area. Double-click the tray icon to reopen it. Launching the executable again focuses the existing instance.
 
 ## Quotas and local usage
 
@@ -31,11 +31,11 @@ Analytics summarizes the last 30 local calendar days, with Today, 7 days, and 30
 
 Estimated costs use embedded API rates to show equivalent API spend. They exclude subscription charges and do not indicate provider invoices or subscription quota use. Unknown models and unverified prices remain unpriced. Antigravity's reported `cost.total_usd` is kept only when the status line supplies it.
 
-WSL is optional. When available, the app checks whether WSL is already running and avoids starting a stopped distribution. WSL quota reads use your existing OMP installation. WSL history uses a short-lived Python 3 helper embedded in `AiUsage.exe` and needs only WSL Python's standard library. `libzstd` is optional and enables reading compressed Codex history. To disable WSL reads for an app process, set this variable before launching it in PowerShell:
+WSL is optional. When available, the app checks whether WSL is already running and avoids starting a stopped distribution. WSL quota reads use your existing OMP installation. WSL history uses a short-lived Python 3 helper embedded in `AiUsage.exe` and needs only WSL Python's standard library. `libzstd` is optional and enables reading compressed Codex history. To disable WSL reads for an app process, run these commands in PowerShell from the folder containing `AiUsage.exe`:
 
 ```powershell
 $env:AIUSAGE_WSL = '0'
-.\bin\AiUsage.exe
+.\AiUsage.exe
 ```
 
 Restart an existing instance after changing the variable.
@@ -52,7 +52,9 @@ AiUsage stores settings, quota cache, `dashboard.tsv`, the Windows history index
 
 The WSL history helper keeps its index under `~/.cache/ai-usage/`. The app reads supported usage fields from local CLI history and keeps its indexes on the same machine. There is no AiUsage server or account. Live quota data comes from OMP or installed Windows CLIs. A DeepSeek key is sent to DeepSeek's official balance endpoint.
 
-## Build and checks
+## Build and checks for contributors
+
+The executable contains the native Win32 C tray and dashboard plus an embedded .NET Framework 4.8 worker. The native dashboard reads an atomic `dashboard.tsv` snapshot. The worker is staged under `%LOCALAPPDATA%\AiUsage\Worker`, starts when collection, refresh, provider CLI work, or Settings needs it, and exits when its task finishes. There is no persistent service. Refreshes, provider CLIs, and Settings can use more memory while active, depending on the work being done.
 
 From the repository root in Windows PowerShell, bootstrap Zig into the local `.tools` folder and build the executable:
 

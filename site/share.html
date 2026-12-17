@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1200, initial-scale=1">
+  <title>AiUsage social preview</title>
+  <link rel="stylesheet" href="public/style.css">
+  <style>
+    @page {
+      size: 1200px 630px;
+      margin: 0;
+    }
+
+    html,
+    body {
+      width: 1200px;
+      height: 630px;
+      overflow: hidden;
+    }
+
+    body {
+      background: var(--paper);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .share-card {
+      display: grid;
+      grid-template-columns: 704px 496px;
+      width: 1200px;
+      height: 630px;
+      overflow: hidden;
+      background: var(--paper);
+    }
+
+    .share-copy {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      padding: 55px 46px 39px 64px;
+    }
+
+    .share-brand {
+      gap: 12px;
+      font-size: 1.9rem;
+    }
+
+    .share-brand img {
+      width: 40px;
+      height: 40px;
+    }
+
+    .share-title {
+      margin-top: 73px;
+      font-size: 68px;
+      line-height: .94;
+      letter-spacing: -.045em;
+    }
+
+    .share-description {
+      max-width: 27ch;
+      margin-top: 23px;
+      color: var(--muted);
+      font-size: 23px;
+      line-height: 1.4;
+    }
+
+    .share-domain {
+      margin-top: auto;
+      color: var(--ink);
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: .01em;
+    }
+
+    .share-art {
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      border-left: 1px solid #9c8ab2;
+      background: #ded8e8 url("public/quota-ribbons.svg") center / cover no-repeat;
+    }
+
+    .share-widget {
+      width: 302px;
+      height: auto;
+      border-radius: 7px;
+      box-shadow: 0 14px 30px #26173552, 0 2px 6px #26173545;
+    }
+  </style>
+</head>
+<body>
+  <main class="share-card" aria-label="AiUsage social preview">
+    <section class="share-copy">
+      <div class="brand share-brand">
+        <img src="public/favicon.svg" width="40" height="40" alt="">
+        <span>AiUsage</span>
+      </div>
+      <h1 class="share-title">See your limits<br>before you hit them.</h1>
+      <p class="share-description">AI quotas, reset times, and local token history in one Windows tray app.</p>
+      <p class="share-domain">aiusage.risanb.com</p>
+    </section>
+    <div class="share-art" aria-hidden="true">
+      <img class="share-widget" src="public/widget.png" width="650" height="898" alt="">
+    </div>
+  </main>
+</body>
+</html>

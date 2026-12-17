@@ -7,19 +7,17 @@ using System.Windows.Forms;
 
 namespace AiUsage
 {
-    internal sealed class SettingsForm : Form
+    internal sealed class SettingsForm : SettingsDialog
     {
         private const string ManualPrefix = "Manual · ";
 
-        private static readonly Color WindowColor = Color.FromArgb(10, 16, 29);
-        private static readonly Color SurfaceColor = Color.FromArgb(17, 27, 44);
-        private static readonly Color SurfaceRaisedColor = Color.FromArgb(22, 34, 53);
-        private static readonly Color BorderColor = Color.FromArgb(42, 57, 79);
-        private static readonly Color TextColor = Color.FromArgb(235, 241, 248);
-        private static readonly Color MutedColor = Color.FromArgb(153, 169, 190);
-        private static readonly Color FaintColor = Color.FromArgb(112, 130, 154);
-        private static readonly Color MintColor = Color.FromArgb(116, 226, 191);
-        private static readonly Color MintDarkColor = Color.FromArgb(8, 34, 33);
+        private static readonly Color WindowColor = SettingsTheme.Window;
+        private static readonly Color SurfaceColor = SettingsTheme.Surface;
+        private static readonly Color SurfaceRaisedColor = SettingsTheme.Raised;
+        private static readonly Color BorderColor = SettingsTheme.Border;
+        private static readonly Color TextColor = SettingsTheme.Text;
+        private static readonly Color MutedColor = SettingsTheme.Muted;
+        private static readonly Color FaintColor = SettingsTheme.Subtle;
 
         private readonly Preferences _preferences;
         private readonly Dictionary<string, List<Meter>> _manualWorkingCopy;
@@ -79,32 +77,21 @@ namespace AiUsage
 
             Text = "Settings";
             Name = "SettingsForm";
-            StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.Sizable;
-            ShowInTaskbar = false;
-            ShowIcon = false;
-            MinimizeBox = false;
-            MaximizeBox = false;
-            AutoScaleDimensions = new SizeF(96F, 96F);
-            AutoScaleMode = AutoScaleMode.Dpi;
-            BackColor = WindowColor;
-            ForeColor = TextColor;
-            Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
-            ClientSize = new Size(900, 680);
-            MinimumSize = new Size(780, 620);
-            KeyPreview = true;
+            ClientSize = new Size(960, 620);
+            MinimumSize = new Size(870, 640);
 
             TableLayoutPanel root = new TableLayoutPanel();
             root.Name = "SettingsRoot";
             root.Dock = DockStyle.Fill;
             root.BackColor = WindowColor;
-            root.Padding = new Padding(22, 18, 22, 16);
+            root.Padding = new Padding(26, 18, 26, 15);
             root.ColumnCount = 1;
             root.RowCount = 3;
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 94F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 74F));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 60F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 58F));
             Controls.Add(root);
 
             root.Controls.Add(BuildHeader(), 0, 0);
@@ -126,47 +113,28 @@ namespace AiUsage
             RefreshSelectionButtons();
 
             FormClosing += SettingsForm_FormClosing;
-            ResumeLayout(false);
-            PerformLayout();
+            CompleteLayout();
         }
 
         private Control BuildHeader()
         {
-            Panel header = new Panel();
-            header.Dock = DockStyle.Fill;
-            header.BackColor = WindowColor;
-
-            Panel accent = new Panel();
-            accent.BackColor = MintColor;
-            accent.Size = new Size(3, 58);
-            accent.Location = new Point(0, 5);
-            header.Controls.Add(accent);
-
-            Label title = MakeLabel("Settings", 21F, FontStyle.Bold, TextColor);
-            title.Location = new Point(17, 0);
-            title.Size = new Size(300, 46);
-            title.Anchor = AnchorStyles.Left | AnchorStyles.Top;
-            header.Controls.Add(title);
-
-            Label subtitle = MakeLabel("Choose what to watch and keep usage notes close.", 9F, FontStyle.Regular, MutedColor);
-            subtitle.Location = new Point(18, 49);
-            subtitle.Size = new Size(555, 28);
-            subtitle.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
-            header.Controls.Add(subtitle);
+            var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 168F));
+            header.Padding = new Padding(0, 0, 0, 10);
+            Label title = MakeLabel("Settings", 25F, FontStyle.Bold, TextColor);
+            title.Dock = DockStyle.Fill;
+            title.TextAlign = ContentAlignment.MiddleLeft;
+            title.Margin = Padding.Empty;
+            header.Controls.Add(title, 0, 0);
 
             Button connections = MakeButton("Connections…", false);
             connections.Name = "ConnectionsButton";
-            connections.Size = new Size(158, 44);
-            connections.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            connections.Location = new Point(ClientSize.Width - 22 - connections.Width, 14);
+            connections.Size = new Size(154, 42);
+            connections.Anchor = AnchorStyles.Right;
+            connections.AccessibleDescription = "Configure provider connections and status lines.";
             connections.Click += delegate { OpenConnections(); };
-            ToolTip connectionsTip = new ToolTip();
-            connectionsTip.SetToolTip(connections, "Configure Claude sync opt-in and an optional DeepSeek API key.");
-            header.Controls.Add(connections);
-            header.Resize += delegate
-            {
-                connections.Location = new Point(header.ClientSize.Width - connections.Width, 14);
-            };
+            header.Controls.Add(connections, 1, 0);
 
             return header;
         }
@@ -178,8 +146,8 @@ namespace AiUsage
             content.BackColor = WindowColor;
             content.ColumnCount = 2;
             content.RowCount = 1;
-            content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 39F));
-            content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 61F));
+            content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36F));
+            content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 64F));
             content.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             content.Padding = Padding.Empty;
 
@@ -188,14 +156,14 @@ namespace AiUsage
             leftColumn.BackColor = WindowColor;
             leftColumn.ColumnCount = 1;
             leftColumn.RowCount = 2;
-            leftColumn.Padding = new Padding(0, 0, 9, 0);
+            leftColumn.Margin = new Padding(0, 0, 10, 0);
             leftColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 58F));
             leftColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 42F));
             leftColumn.Controls.Add(BuildProviderCard(), 0, 0);
             leftColumn.Controls.Add(BuildPreferenceCard(), 0, 1);
 
             Control manualCard = BuildManualCard();
-            manualCard.Margin = new Padding(7, 0, 0, 0);
+            manualCard.Margin = new Padding(9, 3, 0, 3);
             content.Controls.Add(leftColumn, 0, 0);
             content.Controls.Add(manualCard, 1, 0);
             return content;
@@ -205,19 +173,19 @@ namespace AiUsage
         {
             BorderPanel card = CreateCard();
             TableLayoutPanel layout = CreateCardLayout(6);
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 31F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 31F));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
 
-            Label heading = MakeLabel("Providers", 12F, FontStyle.Bold, TextColor);
+            Label heading = MakeLabel("Providers", 14F, FontStyle.Bold, TextColor);
             heading.Dock = DockStyle.Fill;
             heading.TextAlign = ContentAlignment.MiddleLeft;
             layout.Controls.Add(heading, 0, 0);
 
-            Label description = MakeLabel("Choose dashboard sources.", 8.5F, FontStyle.Regular, MutedColor);
+            Label description = MakeLabel("Show usage from these providers.", 9.5F, FontStyle.Regular, MutedColor);
             description.Dock = DockStyle.Fill;
             description.TextAlign = ContentAlignment.TopLeft;
             layout.Controls.Add(description, 0, 1);
@@ -225,30 +193,15 @@ namespace AiUsage
             ProviderDefinition[] providers = GetProviders();
             for (int i = 0; i < providers.Length; i++)
             {
-                Panel row = new Panel();
-                row.Dock = DockStyle.Fill;
-                row.Margin = new Padding(0, 2, 0, 2);
-                row.BackColor = SurfaceRaisedColor;
-                row.Padding = new Padding(10, 1, 10, 1);
-
-                CheckBox check = new CheckBox();
+                CheckBox check = new SettingsCheckBox();
                 check.Name = "Provider_" + providers[i].Id;
                 check.Text = providers[i].Name;
                 check.Dock = DockStyle.Fill;
-                check.AutoSize = false;
-                check.FlatStyle = FlatStyle.Flat;
-                check.FlatAppearance.BorderSize = 0;
-                check.FlatAppearance.CheckedBackColor = SurfaceRaisedColor;
                 check.BackColor = SurfaceRaisedColor;
-                check.ForeColor = TextColor;
-                check.Font = new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point);
-                check.CheckAlign = ContentAlignment.MiddleLeft;
-                check.TextAlign = ContentAlignment.MiddleLeft;
-                check.Padding = new Padding(3, 0, 0, 0);
+                check.Margin = new Padding(0, 2, 0, 2);
                 check.Checked = IsProviderEnabled(providers[i].Id);
                 _providerChecks.Add(providers[i].Id, check);
-                row.Controls.Add(check);
-                layout.Controls.Add(row, 0, i + 2);
+                layout.Controls.Add(check, 0, i + 2);
             }
 
             card.Controls.Add(layout);
@@ -258,47 +211,36 @@ namespace AiUsage
         private Control BuildPreferenceCard()
         {
             BorderPanel card = CreateCard();
-            TableLayoutPanel layout = CreateCardLayout(6);
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 27F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 35F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 23F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 0F));
+            TableLayoutPanel layout = CreateCardLayout(4);
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 31F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 25F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42F));
 
-            Label heading = MakeLabel("Behavior", 12F, FontStyle.Bold, TextColor);
+            Label heading = MakeLabel("Behavior", 14F, FontStyle.Bold, TextColor);
             heading.Dock = DockStyle.Fill;
             heading.TextAlign = ContentAlignment.MiddleLeft;
             layout.Controls.Add(heading, 0, 0);
 
-            CheckBox pinned = new CheckBox();
+            CheckBox pinned = new SettingsCheckBox();
             pinned.Name = "PinnedCheckBox";
-            pinned.Text = "Keep the dashboard on top";
+            pinned.Text = "Keep dashboard on top";
             pinned.Dock = DockStyle.Fill;
-            pinned.AutoSize = false;
             pinned.Checked = _preferences.Pinned;
-            pinned.ForeColor = TextColor;
             pinned.BackColor = SurfaceColor;
-            pinned.FlatStyle = FlatStyle.Flat;
-            pinned.FlatAppearance.BorderSize = 0;
-            pinned.FlatAppearance.CheckedBackColor = SurfaceColor;
-            pinned.CheckAlign = ContentAlignment.MiddleLeft;
+            pinned.Margin = Padding.Empty;
             layout.Controls.Add(pinned, 0, 1);
 
-            Label refreshLabel = MakeLabel("Automatic refresh", 8.5F, FontStyle.Bold, MutedColor);
+            Label refreshLabel = MakeLabel("Automatic refresh", 9F, FontStyle.Bold, MutedColor);
             refreshLabel.Dock = DockStyle.Fill;
             refreshLabel.TextAlign = ContentAlignment.MiddleLeft;
             layout.Controls.Add(refreshLabel, 0, 2);
 
             DarkChoice interval = new DarkChoice();
             interval.Name = "IntervalComboBox";
+            interval.AccessibleName = "Automatic refresh";
             interval.Dock = DockStyle.Fill;
             layout.Controls.Add(interval, 0, 3);
-
-            Label hint = MakeLabel("Choose Manual to refresh only when you ask.", 8F, FontStyle.Regular, FaintColor);
-            hint.Dock = DockStyle.Fill;
-            hint.TextAlign = ContentAlignment.TopLeft;
-            layout.Controls.Add(hint, 0, 4);
 
             card.Controls.Add(layout);
             return card;
@@ -308,8 +250,8 @@ namespace AiUsage
         {
             BorderPanel card = CreateCard();
             TableLayoutPanel layout = CreateCardLayout(4);
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 74F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 68F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 46F));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 43F));
 
@@ -320,11 +262,11 @@ namespace AiUsage
             heading.RowCount = 2;
             heading.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
             heading.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            Label title = MakeLabel("Manual supplements", 12F, FontStyle.Bold, TextColor);
+            Label title = MakeLabel("Manual supplements", 14F, FontStyle.Bold, TextColor);
             title.Dock = DockStyle.Fill;
             title.TextAlign = ContentAlignment.MiddleLeft;
             heading.Controls.Add(title, 0, 0);
-            Label note = MakeLabel("Notes stay as entered; examples: resets, credits, or limits.", 8.5F, FontStyle.Regular, MutedColor);
+            Label note = MakeLabel("Keep local notes for resets, credits, or limits.", 9.5F, FontStyle.Regular, MutedColor);
             note.Dock = DockStyle.Fill;
             note.TextAlign = ContentAlignment.TopLeft;
             heading.Controls.Add(note, 0, 1);
@@ -332,6 +274,7 @@ namespace AiUsage
 
             TableLayoutPanel toolbar = new TableLayoutPanel();
             toolbar.Dock = DockStyle.Fill;
+            toolbar.Margin = new Padding(3, 0, 3, 3);
             toolbar.BackColor = SurfaceColor;
             toolbar.ColumnCount = 5;
             toolbar.RowCount = 1;
@@ -348,6 +291,7 @@ namespace AiUsage
 
             DarkChoice providers = new DarkChoice();
             providers.Name = "ManualProviderComboBox";
+            providers.AccessibleName = "Supplement provider";
             providers.Dock = DockStyle.Fill;
             providers.SelectedIndexChanged += delegate
             {
@@ -396,7 +340,8 @@ namespace AiUsage
             list.UseCompatibleStateImageBehavior = false;
             list.BackColor = SurfaceRaisedColor;
             list.ForeColor = TextColor;
-            list.BorderStyle = BorderStyle.FixedSingle;
+            list.BorderStyle = BorderStyle.None;
+            list.AccessibleName = "Manual supplements";
             list.Columns.Add("Supplement", 150, HorizontalAlignment.Left);
             list.Columns.Add("Value / note", 116, HorizontalAlignment.Left);
             list.Columns.Add("Remaining", 82, HorizontalAlignment.Left);
@@ -407,11 +352,20 @@ namespace AiUsage
             list.DrawSubItem += DrawManualSubItem;
             list.SelectedIndexChanged += delegate { RefreshSelectionButtons(); };
             list.DoubleClick += delegate { EditSelectedManualRow(); };
+            list.KeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (e.KeyCode == Keys.Enter && list.SelectedItems.Count != 0)
+                {
+                    e.SuppressKeyPress = true;
+                    EditSelectedManualRow();
+                }
+            };
             listHost.Controls.Add(list);
             FitManualColumns(list);
 
             Label empty = MakeLabel("No manual entries yet. Add a note for this provider.", 9F, FontStyle.Regular, FaintColor);
             empty.Name = "ManualEmptyState";
+            empty.BackColor = SurfaceRaisedColor;
             empty.Dock = DockStyle.Fill;
             empty.TextAlign = ContentAlignment.MiddleCenter;
             empty.Padding = new Padding(16, 0, 16, 0);
@@ -456,19 +410,18 @@ namespace AiUsage
             buttons.FlowDirection = FlowDirection.RightToLeft;
             buttons.WrapContents = false;
             buttons.BackColor = WindowColor;
-            buttons.Padding = Padding.Empty;
+            buttons.Padding = new Padding(0, 10, 0, 0);
 
             Button save = MakeButton("Save", true);
             save.Name = "SaveButton";
-            save.Size = new Size(94, 36);
+            save.Size = new Size(94, 40);
             save.Margin = new Padding(4, 0, 4, 0);
-            save.DialogResult = System.Windows.Forms.DialogResult.OK;
-            save.Click += delegate { ValidateSaveButton(save); };
+            save.Click += delegate { SavePreferences(); };
             buttons.Controls.Add(save);
 
             Button cancel = MakeButton("Cancel", false);
             cancel.Name = "CancelButton";
-            cancel.Size = new Size(94, 36);
+            cancel.Size = new Size(94, 40);
             cancel.Margin = new Padding(4, 0, 4, 0);
             cancel.DialogResult = System.Windows.Forms.DialogResult.Cancel;
             buttons.Controls.Add(cancel);
@@ -479,17 +432,15 @@ namespace AiUsage
             return footer;
         }
 
-        private void ValidateSaveButton(Button save)
+        private void SavePreferences()
         {
             if (_intervalCombo.SelectedItem == null)
             {
-                save.DialogResult = System.Windows.Forms.DialogResult.None;
-                DialogResult = System.Windows.Forms.DialogResult.None;
-                MessageBox.Show(this, "Choose a refresh interval before saving.", "Settings", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                SettingsNotice.Show(this, "Choose a refresh interval", "Select an automatic refresh interval before saving.");
                 return;
             }
 
-            save.DialogResult = System.Windows.Forms.DialogResult.OK;
+            DialogResult = DialogResult.OK;
         }
 
         private void SettingsForm_FormClosing(object sender, FormClosingEventArgs e)
@@ -635,16 +586,7 @@ namespace AiUsage
 
         private static void StyleActionButton(Button button, bool available)
         {
-            // Keep unavailable actions legible on the dark surface. The click handlers also
-            // guard against a missing selection, so this visual state need not use WinForms'
-            // low-contrast disabled rendering.
-            button.Enabled = true;
-            button.TabStop = available;
-            button.BackColor = available ? SurfaceRaisedColor : SurfaceColor;
-            button.ForeColor = available ? TextColor : FaintColor;
-            button.FlatAppearance.BorderColor = available ? BorderColor : SurfaceColor;
-            button.FlatAppearance.MouseOverBackColor = available ? SurfaceRaisedColor : SurfaceColor;
-            button.Cursor = available ? Cursors.Hand : Cursors.Default;
+            button.Enabled = available;
         }
 
         private void AddManualRow()
@@ -702,7 +644,7 @@ namespace AiUsage
 
         private static void DrawManualColumnHeader(object sender, DrawListViewColumnHeaderEventArgs e)
         {
-            using (SolidBrush brush = new SolidBrush(Color.FromArgb(24, 37, 57)))
+            using (SolidBrush brush = new SolidBrush(SurfaceColor))
                 e.Graphics.FillRectangle(brush, e.Bounds);
             using (Pen pen = new Pen(BorderColor))
                 e.Graphics.DrawLine(pen, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1);
@@ -715,13 +657,11 @@ namespace AiUsage
             if (list == null || list.Columns.Count < 4)
                 return;
 
-            int fixedWidth = 0;
-            for (int i = 0; i < list.Columns.Count - 1; i++)
-                fixedWidth += list.Columns[i].Width;
-
-            int remaining = list.ClientSize.Width - fixedWidth - 2;
-            if (remaining >= 90)
-                list.Columns[list.Columns.Count - 1].Width = remaining;
+            int width = list.ClientSize.Width;
+            list.Columns[0].Width = width * 27 / 100;
+            list.Columns[1].Width = width * 23 / 100;
+            list.Columns[2].Width = width * 21 / 100;
+            list.Columns[3].Width = width - list.Columns[0].Width - list.Columns[1].Width - list.Columns[2].Width;
         }
 
         private static void DrawManualItem(object sender, DrawListViewItemEventArgs e)
@@ -733,8 +673,8 @@ namespace AiUsage
         private static void DrawManualSubItem(object sender, DrawListViewSubItemEventArgs e)
         {
             bool selected = e.Item.Selected;
-            Color background = selected ? Color.FromArgb(25, 52, 58) : SurfaceRaisedColor;
-            Color foreground = selected ? Color.FromArgb(182, 243, 220) : TextColor;
+            Color background = selected ? SettingsTheme.Selection : SurfaceRaisedColor;
+            Color foreground = selected ? SettingsTheme.AccentHover : TextColor;
             using (SolidBrush brush = new SolidBrush(background))
                 e.Graphics.FillRectangle(brush, e.Bounds);
             using (Pen pen = new Pen(BorderColor))
@@ -766,10 +706,10 @@ namespace AiUsage
             link.Tag = url;
             link.AutoSize = true;
             link.LinkBehavior = LinkBehavior.HoverUnderline;
-            link.LinkColor = MintColor;
-            link.ActiveLinkColor = Color.FromArgb(163, 244, 220);
-            link.VisitedLinkColor = MintColor;
-            link.Font = new Font("Segoe UI", 8F, FontStyle.Regular, GraphicsUnit.Point);
+            link.LinkColor = SettingsTheme.Accent;
+            link.ActiveLinkColor = SettingsTheme.AccentHover;
+            link.VisitedLinkColor = SettingsTheme.Accent;
+            link.Font = SettingsTheme.Font(9F);
             link.Margin = new Padding(5, 3, 5, 0);
             link.LinkClicked += delegate(object sender, LinkLabelLinkClickedEventArgs e)
             {
@@ -786,7 +726,7 @@ namespace AiUsage
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "The page could not be opened.\r\n\r\n" + ex.Message, "Open official usage page", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                SettingsNotice.Show(this, "Could not open the usage page", ex.Message);
             }
         }
 
@@ -868,7 +808,7 @@ namespace AiUsage
                 local = resetUtc;
             else
                 local = DateTime.SpecifyKind(resetUtc, DateTimeKind.Utc).ToLocalTime();
-            return local.ToString("dd MMM, h:mm tt", CultureInfo.CurrentCulture);
+            return local.ToString("g", CultureInfo.CurrentCulture);
         }
 
         private BorderPanel CreateCard()
@@ -877,7 +817,7 @@ namespace AiUsage
             card.Dock = DockStyle.Fill;
             card.BackColor = SurfaceColor;
             card.BorderColor = BorderColor;
-            card.Padding = new Padding(15, 12, 15, 12);
+            card.Padding = new Padding(18, 13, 18, 13);
             return card;
         }
 
@@ -896,7 +836,7 @@ namespace AiUsage
         {
             Label label = new Label();
             label.Text = text;
-            label.Font = new Font("Segoe UI", size, style, GraphicsUnit.Point);
+            label.Font = SettingsTheme.Font(size, style, size >= 14);
             label.ForeColor = color;
             label.BackColor = Color.Transparent;
             label.UseMnemonic = false;
@@ -905,20 +845,7 @@ namespace AiUsage
 
         private static Button MakeButton(string text, bool primary)
         {
-            Button button = new Button();
-            button.Text = text;
-            button.UseVisualStyleBackColor = false;
-            button.FlatStyle = FlatStyle.Flat;
-            button.FlatAppearance.BorderSize = 1;
-            button.FlatAppearance.BorderColor = primary ? MintColor : BorderColor;
-            button.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(144, 239, 210) : SurfaceRaisedColor;
-            button.FlatAppearance.MouseDownBackColor = primary ? Color.FromArgb(92, 197, 164) : Color.FromArgb(29, 43, 64);
-            button.BackColor = primary ? MintColor : SurfaceRaisedColor;
-            button.ForeColor = primary ? MintDarkColor : TextColor;
-            button.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold, GraphicsUnit.Point);
-            button.Cursor = Cursors.Hand;
-            button.Margin = new Padding(4, 2, 4, 2);
-            return button;
+            return new SettingsButton(text, primary);
         }
 
         private DarkChoice FindManualProviderCombo()
@@ -1014,6 +941,9 @@ namespace AiUsage
                     if (_selectedIndex == next)
                         return;
                     _selectedIndex = next;
+                    AccessibleDescription = SelectedItem == null
+                        ? "Press Enter to choose."
+                        : "Selected: " + SelectedItem + ". Press Enter to change.";
                     Invalidate();
                     EventHandler handler = SelectedIndexChanged;
                     if (handler != null)
@@ -1035,7 +965,7 @@ namespace AiUsage
                 BackColor = SurfaceRaisedColor;
                 ForeColor = TextColor;
                 Cursor = Cursors.Hand;
-                Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
+                Font = SettingsTheme.Font(10F);
                 AccessibleRole = AccessibleRole.ComboBox;
 
                 _dropDown = new ContextMenuStrip();
@@ -1055,17 +985,14 @@ namespace AiUsage
                 if (bounds.Width <= 0 || bounds.Height <= 0)
                     return;
 
-                Color background = _hovered || Focused ? Color.FromArgb(21, 37, 56) : SurfaceRaisedColor;
+                Color background = _hovered ? SettingsTheme.Selection : SettingsTheme.Input;
                 using (SolidBrush brush = new SolidBrush(background))
                     e.Graphics.FillRectangle(brush, bounds);
 
-                int arrowWidth = Math.Min(34, Math.Max(26, bounds.Height));
+                int arrowWidth = bounds.Height;
                 int separatorX = bounds.Right - arrowWidth;
-                using (Pen pen = new Pen(BorderColor))
-                {
+                using (Pen pen = new Pen(Focused ? SettingsTheme.Accent : BorderColor))
                     e.Graphics.DrawRectangle(pen, 0, 0, Math.Max(0, bounds.Width - 1), Math.Max(0, bounds.Height - 1));
-                    e.Graphics.DrawLine(pen, separatorX, 1, separatorX, bounds.Bottom - 2);
-                }
 
                 string text = SelectedItem == null ? String.Empty : SelectedItem.ToString();
                 Rectangle textBounds = new Rectangle(9, 1, Math.Max(0, separatorX - 16), Math.Max(0, bounds.Height - 2));
@@ -1082,8 +1009,6 @@ namespace AiUsage
                 using (SolidBrush brush = new SolidBrush(MutedColor))
                     e.Graphics.FillPolygon(brush, arrow);
 
-                if (Focused)
-                    ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(bounds, -4, -4), ForeColor, background);
             }
 
             protected override void OnMouseEnter(EventArgs e)
@@ -1122,10 +1047,20 @@ namespace AiUsage
                 Invalidate();
             }
 
+            protected override bool ProcessDialogKey(Keys keyData)
+            {
+                if (keyData == Keys.Enter || keyData == Keys.Down || keyData == (Keys.Alt | Keys.Down))
+                {
+                    ShowDropDown();
+                    return true;
+                }
+                return base.ProcessDialogKey(keyData);
+            }
+
             protected override void OnKeyDown(KeyEventArgs e)
             {
                 base.OnKeyDown(e);
-                if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space || e.KeyCode == Keys.Down || e.KeyCode == Keys.F4)
+                if (e.KeyCode == Keys.Space || e.KeyCode == Keys.F4)
                 {
                     ShowDropDown();
                     e.Handled = true;
@@ -1145,6 +1080,8 @@ namespace AiUsage
                 if (_items.Count == 0)
                     return;
 
+                for (int i = _dropDown.Items.Count - 1; i >= 0; i--)
+                    _dropDown.Items[i].Dispose();
                 _dropDown.Items.Clear();
                 for (int i = 0; i < _items.Count; i++)
                 {
@@ -1152,7 +1089,7 @@ namespace AiUsage
                     ToolStripMenuItem item = new ToolStripMenuItem(prefix + _items[i].ToString());
                     item.Tag = i;
                     item.AutoSize = false;
-                    item.Size = new Size(Math.Max(Width - 2, 140), 28);
+                    item.Size = new Size(Math.Max(Width - 2, 140), Math.Max(Height - 3, 28));
                     item.ForeColor = TextColor;
                     item.BackColor = SurfaceRaisedColor;
                     item.Click += delegate(object sender, EventArgs e)
@@ -1165,6 +1102,8 @@ namespace AiUsage
                 }
 
                 _dropDown.Show(this, new Point(0, Height));
+                if (_selectedIndex >= 0)
+                    _dropDown.Items[_selectedIndex].Select();
             }
         }
 
@@ -1189,7 +1128,7 @@ namespace AiUsage
 
             protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
             {
-                Color background = e.Item.Selected ? Color.FromArgb(29, 54, 61) : SurfaceRaisedColor;
+                Color background = e.Item.Selected ? SettingsTheme.Selection : SurfaceRaisedColor;
                 using (SolidBrush brush = new SolidBrush(background))
                     e.Graphics.FillRectangle(brush, new Rectangle(Point.Empty, e.Item.Size));
             }
@@ -1201,12 +1140,16 @@ namespace AiUsage
             }
         }
 
-        private sealed class MeterEditForm : Form
+        private sealed class MeterEditForm : SettingsDialog
         {
             private readonly TextBox _labelTextBox;
             private readonly TextBox _valueTextBox;
             private readonly TextBox _remainingTextBox;
-            private readonly DateTimePicker _resetPicker;
+            private readonly CheckBox _hasReset;
+            private readonly TextBox _resetDate;
+            private readonly TextBox _resetTime;
+            private readonly DateTime? _initialResetUtc;
+            private readonly DateTime _initialLocalReset;
 
             public Meter Result;
 
@@ -1215,91 +1158,80 @@ namespace AiUsage
                 SuspendLayout();
                 Text = initial == null ? "Add manual supplement" : "Edit manual supplement";
                 Name = "MeterEditForm";
-                StartPosition = FormStartPosition.CenterParent;
-                FormBorderStyle = FormBorderStyle.FixedDialog;
-                ShowInTaskbar = false;
-                ShowIcon = false;
-                MinimizeBox = false;
-                MaximizeBox = false;
-                AutoScaleDimensions = new SizeF(96F, 96F);
-                AutoScaleMode = AutoScaleMode.Dpi;
-                BackColor = WindowColor;
-                ForeColor = TextColor;
-                Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
-                ClientSize = new Size(520, 480);
-                MinimumSize = new Size(520, 480);
-                MaximumSize = new Size(520, 480);
+                ClientSize = new Size(600, 474);
+                _initialResetUtc = initial == null ? null : initial.ResetUtc;
+                _initialLocalReset = _initialResetUtc.HasValue ? ToLocalDateTime(_initialResetUtc.Value) : DateTime.Now;
 
                 TableLayoutPanel root = new TableLayoutPanel();
                 root.Dock = DockStyle.Fill;
-                root.Padding = new Padding(22, 17, 22, 16);
+                root.Padding = new Padding(24, 17, 24, 15);
                 root.BackColor = WindowColor;
                 root.ColumnCount = 1;
                 root.RowCount = 10;
                 root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-                root.RowStyles.Add(new RowStyle(SizeType.Absolute, 50F));
-                root.RowStyles.Add(new RowStyle(SizeType.Absolute, 22F));
-                root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34F));
-                root.RowStyles.Add(new RowStyle(SizeType.Absolute, 24F));
-                root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34F));
-                root.RowStyles.Add(new RowStyle(SizeType.Absolute, 24F));
-                root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34F));
+                root.RowStyles.Add(new RowStyle(SizeType.Absolute, 53F));
                 root.RowStyles.Add(new RowStyle(SizeType.Absolute, 25F));
-                root.RowStyles.Add(new RowStyle(SizeType.Absolute, 38F));
+                root.RowStyles.Add(new RowStyle(SizeType.Absolute, 43F));
+                root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
+                root.RowStyles.Add(new RowStyle(SizeType.Absolute, 43F));
+                root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
+                root.RowStyles.Add(new RowStyle(SizeType.Absolute, 43F));
+                root.RowStyles.Add(new RowStyle(SizeType.Absolute, 43F));
+                root.RowStyles.Add(new RowStyle(SizeType.Absolute, 78F));
                 root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
                 Controls.Add(root);
 
-                TableLayoutPanel intro = new TableLayoutPanel();
-                intro.Dock = DockStyle.Fill;
-                intro.BackColor = WindowColor;
-                intro.ColumnCount = 1;
-                intro.RowCount = 2;
-                intro.RowStyles.Add(new RowStyle(SizeType.Absolute, 25F));
-                intro.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-                Label title = MakeLabel(initial == null ? "Add a note" : "Update this note", 14F, FontStyle.Bold, TextColor);
+                Label title = MakeLabel(Text, 22F, FontStyle.Bold, TextColor);
                 title.Dock = DockStyle.Fill;
-                intro.Controls.Add(title, 0, 0);
-                Label explanation = MakeLabel("Manual supplements stay as entered and never update themselves.", 8.5F, FontStyle.Regular, MutedColor);
-                explanation.Dock = DockStyle.Fill;
-                intro.Controls.Add(explanation, 0, 1);
-                root.Controls.Add(intro, 0, 0);
+                root.Controls.Add(title, 0, 0);
 
                 root.Controls.Add(MakeFieldLabel("Label"), 0, 1);
-                _labelTextBox = MakeTextBox();
+                _labelTextBox = AddField(root, 0, 2, "Supplement label", Padding.Empty);
+                _labelTextBox.Name = "SupplementLabel";
                 _labelTextBox.Text = initial == null ? String.Empty : NormalizeManualLabel(initial.Label);
-                root.Controls.Add(_labelTextBox, 0, 2);
 
                 root.Controls.Add(MakeFieldLabel("Value or note (optional if a percent is set)"), 0, 3);
-                _valueTextBox = MakeTextBox();
+                _valueTextBox = AddField(root, 0, 4, "Value or note", Padding.Empty);
+                _valueTextBox.Name = "SupplementValue";
                 _valueTextBox.Text = initial == null ? String.Empty : (initial.Value ?? String.Empty);
-                root.Controls.Add(_valueTextBox, 0, 4);
 
-                root.Controls.Add(MakeFieldLabel("Remaining percent (optional, from 0 to 100)"), 0, 5);
-                _remainingTextBox = MakeTextBox();
+                root.Controls.Add(MakeFieldLabel("Remaining percent (0–100, optional)"), 0, 5);
+                _remainingTextBox = AddField(root, 0, 6, "Remaining percent", Padding.Empty);
                 _remainingTextBox.Text = initial == null || !initial.Remaining.HasValue ? String.Empty : initial.Remaining.Value.ToString("0.####", CultureInfo.CurrentCulture);
-                root.Controls.Add(_remainingTextBox, 0, 6);
 
-                Label resetLabel = MakeFieldLabel("Reset time (optional; entered in your local time)");
-                root.Controls.Add(resetLabel, 0, 7);
-                _resetPicker = new DateTimePicker();
-                _resetPicker.Name = "ResetPicker";
-                _resetPicker.Dock = DockStyle.Left;
-                _resetPicker.Width = 290;
-                _resetPicker.Format = DateTimePickerFormat.Custom;
-                _resetPicker.CustomFormat = "ddd, dd MMM yyyy   h:mm tt";
-                _resetPicker.ShowUpDown = true;
-                _resetPicker.ShowCheckBox = true;
-                _resetPicker.Checked = false;
-                _resetPicker.CalendarForeColor = TextColor;
-                _resetPicker.CalendarMonthBackground = SurfaceRaisedColor;
-                _resetPicker.CalendarTitleBackColor = SurfaceColor;
-                _resetPicker.CalendarTitleForeColor = TextColor;
-                if (initial != null && initial.ResetUtc.HasValue)
+                _hasReset = new SettingsCheckBox
                 {
-                    _resetPicker.Value = ToLocalDateTime(initial.ResetUtc.Value);
-                    _resetPicker.Checked = true;
-                }
-                root.Controls.Add(_resetPicker, 0, 8);
+                    Name = "HasReset", Text = "Set a reset in local time", BackColor = SurfaceColor,
+                    Checked = _initialResetUtc.HasValue, Dock = DockStyle.Fill, Margin = new Padding(0, 8, 0, 0)
+                };
+                root.Controls.Add(_hasReset, 0, 7);
+                var reset = new TableLayoutPanel
+                {
+                    Dock = DockStyle.Fill, BackColor = SurfaceColor, Margin = Padding.Empty,
+                    Padding = new Padding(10, 2, 10, 11), ColumnCount = 3, RowCount = 2
+                };
+                reset.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 57));
+                reset.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 43));
+                reset.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 112));
+                reset.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
+                reset.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+                reset.Controls.Add(MakeFieldLabel("Date"), 0, 0);
+                reset.Controls.Add(MakeFieldLabel("Time"), 1, 0);
+                _resetDate = AddField(reset, 0, 1, "Local reset date", new Padding(0, 0, 10, 0));
+                _resetDate.Name = "ResetDate";
+                _resetDate.Text = _initialLocalReset.ToString("d", CultureInfo.CurrentCulture);
+                _resetTime = AddField(reset, 1, 1, "Local reset time", new Padding(0, 0, 10, 0));
+                _resetTime.Name = "ResetTime";
+                _resetTime.Text = _initialLocalReset.ToString("t", CultureInfo.CurrentCulture);
+                var calendar = new SettingsButton("Calendar…", false)
+                {
+                    Name = "ResetCalendarButton", Dock = DockStyle.Fill, Margin = Padding.Empty
+                };
+                calendar.Click += delegate { PickResetDate(); };
+                reset.Controls.Add(calendar, 2, 1);
+                _hasReset.CheckedChanged += delegate { reset.Enabled = _hasReset.Checked; };
+                reset.Enabled = _hasReset.Checked;
+                root.Controls.Add(reset, 0, 8);
 
                 FlowLayoutPanel actions = new FlowLayoutPanel();
                 actions.Dock = DockStyle.Fill;
@@ -1307,23 +1239,22 @@ namespace AiUsage
                 actions.WrapContents = false;
                 actions.Padding = new Padding(0, 7, 0, 0);
                 Button save = MakeButton("Save supplement", true);
-                save.Size = new Size(142, 38);
-                save.DialogResult = System.Windows.Forms.DialogResult.OK;
-                save.Click += delegate { ValidateAndBuildResult(save); };
+                save.Size = new Size(158, 40);
+                save.Click += delegate { ValidateAndBuildResult(); };
                 actions.Controls.Add(save);
                 Button cancel = MakeButton("Cancel", false);
-                cancel.Size = new Size(94, 36);
+                cancel.Size = new Size(94, 40);
                 cancel.DialogResult = System.Windows.Forms.DialogResult.Cancel;
                 actions.Controls.Add(cancel);
                 root.Controls.Add(actions, 0, 9);
 
                 AcceptButton = save;
                 CancelButton = cancel;
-                ResumeLayout(false);
-                PerformLayout();
+                ActiveControl = _labelTextBox;
+                CompleteLayout();
             }
 
-            private void ValidateAndBuildResult(Button save)
+            private void ValidateAndBuildResult()
             {
                 string label = NormalizeManualLabel(_labelTextBox.Text);
                 string value = String.IsNullOrWhiteSpace(_valueTextBox.Text) ? null : _valueTextBox.Text.Trim();
@@ -1332,8 +1263,7 @@ namespace AiUsage
 
                 if (label.Length == 0)
                 {
-                    RejectSave(save, "Enter a label for this supplement.");
-                    _labelTextBox.Focus();
+                    RejectSave(_labelTextBox, "Enter a label for this supplement.");
                     return;
                 }
 
@@ -1342,8 +1272,7 @@ namespace AiUsage
                     double parsed;
                     if (!TryParsePercent(remainingText, out parsed))
                     {
-                        RejectSave(save, "Enter a remaining percent from 0 to 100, or leave it blank.");
-                        _remainingTextBox.Focus();
+                        RejectSave(_remainingTextBox, "Enter a remaining percent from 0 to 100, or leave it blank.");
                         return;
                     }
                     remaining = parsed;
@@ -1351,25 +1280,27 @@ namespace AiUsage
 
                 if (value == null && !remaining.HasValue)
                 {
-                    RejectSave(save, "Enter a value or a remaining percent.");
-                    _valueTextBox.Focus();
+                    RejectSave(_valueTextBox, "Enter a value or a remaining percent.");
                     return;
                 }
+
+                DateTime? resetUtc = null;
+                if (_hasReset.Checked && !TryReadReset(out resetUtc))
+                    return;
 
                 Meter meter = new Meter();
                 meter.Label = label;
                 meter.Value = value;
                 meter.Remaining = remaining;
-                meter.ResetUtc = _resetPicker.Checked ? (DateTime?)ToUtcDateTime(_resetPicker.Value) : null;
+                meter.ResetUtc = resetUtc;
                 Result = meter;
-                save.DialogResult = System.Windows.Forms.DialogResult.OK;
+                DialogResult = DialogResult.OK;
             }
 
-            private void RejectSave(Button save, string message)
+            private void RejectSave(Control field, string message)
             {
-                save.DialogResult = System.Windows.Forms.DialogResult.None;
-                DialogResult = System.Windows.Forms.DialogResult.None;
-                MessageBox.Show(this, message, "Manual supplement", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                SettingsNotice.Show(this, "Check the supplement", message);
+                field.Focus();
             }
 
             private static bool TryParsePercent(string text, out double value)
@@ -1397,30 +1328,71 @@ namespace AiUsage
                 return DateTime.SpecifyKind(resetUtc, DateTimeKind.Utc).ToLocalTime();
             }
 
-            private static DateTime ToUtcDateTime(DateTime localTime)
+            private bool TryReadReset(out DateTime? resetUtc)
             {
-                DateTime local = DateTime.SpecifyKind(localTime, DateTimeKind.Local);
-                return local.ToUniversalTime();
+                resetUtc = null;
+                var culture = CultureInfo.CurrentCulture;
+                DateTime date;
+                if (!TryReadDate(out date))
+                {
+                    RejectSave(_resetDate, "Enter a date in your local format, for example " + DateTime.Today.ToString("d", culture) + ".");
+                    return false;
+                }
+                DateTime time;
+                if (!DateTime.TryParseExact(_resetTime.Text.Trim(), new[] { "t", "T" }, culture,
+                    DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.NoCurrentDateDefault, out time))
+                {
+                    RejectSave(_resetTime, "Enter a time in your local format, for example " + DateTime.Now.ToString("t", culture) + ".");
+                    return false;
+                }
+                bool keepTime = _initialResetUtc.HasValue &&
+                    _resetTime.Text.Trim() == _initialLocalReset.ToString("t", culture);
+                if (keepTime && date.Date == _initialLocalReset.Date)
+                {
+                    resetUtc = _initialResetUtc.Value;
+                    return true;
+                }
+                var local = date.Date.Add(keepTime ? _initialLocalReset.TimeOfDay : time.TimeOfDay);
+                if (TimeZoneInfo.Local.IsInvalidTime(local))
+                {
+                    RejectSave(_resetTime, "This time is skipped when the clocks change. Enter another time.");
+                    return false;
+                }
+                resetUtc = DateTime.SpecifyKind(local, DateTimeKind.Local).ToUniversalTime();
+                return true;
+            }
+
+            private bool TryReadDate(out DateTime date)
+            {
+                return DateTime.TryParseExact(_resetDate.Text.Trim(), "d", CultureInfo.CurrentCulture,
+                    DateTimeStyles.AllowWhiteSpaces, out date);
+            }
+
+            private void PickResetDate()
+            {
+                DateTime date;
+                if (!TryReadDate(out date))
+                    date = DateTime.Today;
+                using (var calendar = new ResetCalendar(date))
+                {
+                    if (calendar.ShowDialog(this) == DialogResult.OK)
+                        _resetDate.Text = calendar.Value.ToString("d", CultureInfo.CurrentCulture);
+                }
             }
 
             private static Label MakeFieldLabel(string text)
             {
-                Label label = MakeLabel(text, 8.5F, FontStyle.Bold, MutedColor);
+                Label label = MakeLabel(text, 9.5F, FontStyle.Bold, MutedColor);
                 label.Dock = DockStyle.Fill;
                 label.TextAlign = ContentAlignment.MiddleLeft;
                 return label;
             }
 
-            private static TextBox MakeTextBox()
+            private static TextBox AddField(TableLayoutPanel layout, int column, int row, string name, Padding margin)
             {
-                TextBox textBox = new TextBox();
-                textBox.Dock = DockStyle.Fill;
-                textBox.BorderStyle = BorderStyle.FixedSingle;
-                textBox.BackColor = SurfaceRaisedColor;
-                textBox.ForeColor = TextColor;
-                textBox.Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
-                textBox.Margin = new Padding(0, 2, 0, 3);
-                return textBox;
+                var field = new SettingsTextField(name) { Dock = DockStyle.Fill, Margin = margin };
+                layout.Controls.Add(field, column, row);
+                return field.Input;
             }
         }
     }

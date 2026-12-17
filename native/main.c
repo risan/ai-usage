@@ -287,6 +287,7 @@ static void make_tooltip(HINSTANCE instance)
 static bool load_latest(void)
 {
     wchar_t id[ARRAYSIZE(snapshot.providers[0].id)];
+    bool model_focused = action_at(view.focus) >= ACT_MODEL;
     if (view.filter >= 0) wcscpy(id, snapshot.providers[view.filter].id);
     /* The parser only writes its output after successfully reading the file. */
     if (!app.snapshot_path[0] || !load_snapshot(app.snapshot_path, &snapshot)) return false;
@@ -297,6 +298,18 @@ static bool load_latest(void)
         if (found < 0) view.modelScroll = 0;
         view.filter = found;
     }
+    if (*view.modelProvider) {
+        bool found = false;
+        for (int i = 0; i < snapshot.providerCount; ++i)
+            if (wcscmp(view.modelProvider, snapshot.providers[i].id) == 0)
+                found = true;
+        if (!found)
+            select_analytics_model(&view, &snapshot, ACT_CLEAR_MODEL);
+    }
+    if (model_focused)
+        view.focus = -1;
+    if (app.pressed >= ACT_MODEL)
+        app.pressed = ACT_NONE;
     return true;
 }
 
@@ -441,8 +454,11 @@ static bool scroll_at(POINT point, int delta, bool page)
     int *offset = quota ? &view.quotaScroll : &view.modelScroll;
     int max = quota ? layout.quotaMax : layout.modelMax;
     RECT area = quota ? layout.quotaArea : layout.modelArea;
-    if (page) {
-        int step = MulDiv(area.bottom - area.top, 96, app.dpi) - 29;
+    int visible = MulDiv(area.bottom - area.top, 96, app.dpi);
+    if (!quota && max > 0 && delta && visible < 2 * layout.modelRowHeight) {
+        delta = delta < 0 ? -layout.modelRowHeight : layout.modelRowHeight;
+    } else if (page) {
+        int step = visible - 29;
         delta *= step < 24 ? 24 : step;
     }
     int next = clamp(*offset + delta, 0, max);
@@ -457,6 +473,8 @@ static bool scroll_at(POINT point, int delta, bool page)
 static void filter_view(int filter, int days)
 {
     if (view.filter == filter && view.days == days) return;
+    if (view.filter != filter)
+        select_analytics_model(&view, &snapshot, ACT_CLEAR_MODEL);
     view.filter = filter;
     view.days = days;
     view.modelScroll = 0;
@@ -466,6 +484,11 @@ static void filter_view(int filter, int days)
 
 static void activate(int action)
 {
+    if (select_analytics_model(&view, &snapshot, action)) {
+        stop_tip();
+        redraw();
+        return;
+    }
     if (action >= ACT_PROVIDER && action < ACT_PROVIDER + snapshot.providerCount) {
         int filter = action - ACT_PROVIDER;
         filter_view(view.filter == filter ? -1 : filter, view.days);
@@ -490,10 +513,23 @@ static void activate(int action)
     case ACT_SETTINGS: open_settings(); break;
     case ACT_MINIMIZE: ShowWindow(app.window, SW_MINIMIZE); break;
     case ACT_HIDE: hide_window(); break;
-    case ACT_ALL: filter_view(-1, view.days); break;
+    case ACT_ALL:
+        if (view.filter == -1 && select_analytics_model(&view, &snapshot, ACT_CLEAR_MODEL)) {
+            stop_tip();
+            redraw();
+        } else {
+            filter_view(-1, view.days);
+        }
+        break;
     case ACT_TODAY: filter_view(view.filter, 1); break;
     case ACT_WEEK: filter_view(view.filter, 7); break;
     case ACT_MONTH: filter_view(view.filter, 30); break;
+    case ACT_GROUP_PROVIDERS:
+    case ACT_GROUP_MODELS:
+        view.groupModels = action == ACT_GROUP_MODELS;
+        stop_tip();
+        redraw();
+        break;
     }
 }
 
@@ -543,7 +579,7 @@ static void paint(HWND window)
     if (dc && client.right > 0 && client.bottom > 0) {
         int focused = action_at(view.focus);
         draw_dashboard(dc, client.right, client.bottom, app.dpi, &snapshot, &view, &layout);
-        int next = index_of(focused);
+        int next = action_at(view.focus) == focused ? view.focus : index_of(focused);
         if (view.focus != next) {
             view.focus = next;
             redraw();

@@ -45,6 +45,8 @@ WSL integration is optional. AiUsage reads from the default Ubuntu distribution 
 
 The dashboard shows local usage for today, the last 7 days, or the last 30 days. Coverage depends on the records your tools provide. Cost estimates use known API rates or, for Antigravity, the reported list price when available. These figures exclude subscription charges.
 
+Today ranks models by token use. The 7- and 30-day views can stack daily usage by provider or model. Select a Model mix row to filter analytics to that model. Select it again or choose **Clear model filter** to clear it. Choose **All providers** to clear a provider filter. The donut groups models outside the top five into one slice.
+
 AiUsage has no account or server. History indexes stay on your device and omit prompt text. Live quota requests use your configured provider tools. If you connect DeepSeek, AiUsage sends the key to DeepSeek's balance endpoint and encrypts any saved copy for your Windows account.
 
 - [Providers](Providers.md) covers quota sources, fallbacks, and the fields each provider reports.

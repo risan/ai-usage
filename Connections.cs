@@ -513,15 +513,8 @@ namespace AiUsage
         }
     }
 
-    internal sealed class ConnectionsForm : Form
+    internal sealed class ConnectionsForm : SettingsDialog
     {
-        private static readonly Color Ink = Color.FromArgb(15, 23, 38);
-        private static readonly Color Navy = Color.FromArgb(25, 38, 56);
-        private static readonly Color Line = Color.FromArgb(58, 77, 98);
-        private static readonly Color Paper = Color.FromArgb(238, 244, 249);
-        private static readonly Color Muted = Color.FromArgb(175, 192, 211);
-        private static readonly Color Mint = Color.FromArgb(139, 234, 199);
-
         private readonly TextBox key;
         private readonly Button save;
         private readonly Button remove;
@@ -532,64 +525,55 @@ namespace AiUsage
         private readonly Label agyState;
         private StatusLineConnection claude;
         private StatusLineConnection agy;
-        private readonly Font bodyFont = new Font("Segoe UI", 9.5F);
-        private readonly Font sectionFont = new Font("Segoe UI", 11F, FontStyle.Bold);
-        private readonly Font titleFont = new Font("Segoe UI", 21F, FontStyle.Bold);
 
         public ConnectionsForm()
         {
             SuspendLayout();
-            AutoScaleDimensions = new SizeF(96, 96);
-            AutoScaleMode = AutoScaleMode.Dpi;
-            Font = bodyFont;
             Text = "Connections";
-            ClientSize = new Size(554, 533);
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = false;
-            MinimizeBox = false;
-            ShowInTaskbar = false;
-            StartPosition = FormStartPosition.CenterParent;
-            BackColor = Ink;
-            ForeColor = Paper;
+            Name = "ConnectionsForm";
+            ClientSize = new Size(688, 588);
 
-            AddLabel(this, "Connections", titleFont, Paper, 22, 12, 510, 40);
+            AddLabel(this, "Connections", SettingsTheme.Font(25F, FontStyle.Bold, true), ForeColor, 24, 13, 640, 44);
             AddLabel(this, "Claude and Codex use OMP automatically when available in WSL.",
-                Font, Muted, 24, 57, 506, 32);
+                Font, SettingsTheme.Muted, 25, 61, 638, 30);
 
-            var deepSeek = AddSection(90, 129, 0);
-            AddLabel(deepSeek, "DeepSeek", sectionFont, Paper, 14, 9, 480, 24);
-            keyState = AddLabel(deepSeek, "", Font, Muted, 14, 37, 478, 38);
-            key = new TextBox
+            Font sectionFont = SettingsTheme.Font(14F, FontStyle.Bold, true);
+            var deepSeek = AddSection(94, 139, 0);
+            AddLabel(deepSeek, "DeepSeek", sectionFont, ForeColor, 18, 12, 602, 31);
+            keyState = AddLabel(deepSeek, "", Font, SettingsTheme.Muted, 18, 47, 602, 32);
+            var keyField = new SettingsTextField("DeepSeek API key", true, 1024)
             {
-                AccessibleName = "DeepSeek API key", UseSystemPasswordChar = true, MaxLength = 1024,
-                BorderStyle = BorderStyle.FixedSingle, BackColor = Ink, ForeColor = Paper,
-                Location = new Point(14, 86), Size = new Size(241, 25), TabIndex = 0
+                Location = new Point(18, 82), Size = new Size(348, 40), TabIndex = 0
             };
-            key.TextChanged += delegate { save.Enabled = key.TextLength != 0; };
-            deepSeek.Controls.Add(key);
-            save = AddButton(deepSeek, "&Save key", 264, 80, 104, true, 1);
+            key = keyField.Input;
+            key.Name = "DeepSeekKey";
+            deepSeek.Controls.Add(keyField);
+            save = AddButton(deepSeek, "&Save key", 379, 82, 110, true, 1);
             save.Enabled = false;
+            key.TextChanged += delegate { save.Enabled = key.TextLength != 0; };
             save.Click += delegate { SaveKey(); };
-            remove = AddButton(deepSeek, "&Remove key", 376, 80, 115, false, 2);
+            remove = AddButton(deepSeek, "&Remove key", 502, 82, 120, false, 2);
             remove.Click += delegate { RemoveKey(); };
 
-            var fallback = AddSection(229, 120, 1);
-            AddLabel(fallback, "Claude Code on Windows", sectionFont, Paper, 14, 9, 480, 24);
+            var fallback = AddSection(245, 132, 1);
+            AddLabel(fallback, "Claude Code on Windows", sectionFont, ForeColor, 18, 11, 602, 30);
             AddLabel(fallback, "Use this fallback if OMP is unavailable. It updates after Claude Code responses. Enabling edits Windows user settings and backs up the existing file.",
-                Font, Muted, 14, 36, 477, 38);
-            claudeState = AddLabel(fallback, "", Font, Mint, 14, 77, 295, 36);
-            toggle = AddButton(fallback, "&Enable Windows feed", 319, 76, 172, false, 0);
+                Font, SettingsTheme.Muted, 18, 43, 603, 36);
+            claudeState = AddLabel(fallback, "", Font, SettingsTheme.Accent, 18, 84, 394, 38);
+            claudeState.TextAlign = ContentAlignment.MiddleLeft;
+            toggle = AddButton(fallback, "&Enable Windows feed", 424, 80, 198, false, 0);
             toggle.Click += delegate
             {
                 ToggleStatusLine(claude, "Claude Code on Windows", "", RefreshClaude);
             };
 
-            var antigravity = AddSection(359, 120, 2);
-            AddLabel(antigravity, "Antigravity CLI on Windows", sectionFont, Paper, 14, 9, 480, 24);
+            var antigravity = AddSection(389, 132, 2);
+            AddLabel(antigravity, "Antigravity CLI on Windows", sectionFont, ForeColor, 18, 11, 602, 30);
             AddLabel(antigravity, "Record new token usage locally via the CLI status line. Enabling edits Windows user settings and backs up the existing file.",
-                Font, Muted, 14, 36, 477, 38);
-            agyState = AddLabel(antigravity, "", Font, Mint, 14, 77, 295, 36);
-            agyToggle = AddButton(antigravity, "Enable token &capture", 319, 76, 172, false, 0);
+                Font, SettingsTheme.Muted, 18, 43, 603, 36);
+            agyState = AddLabel(antigravity, "", Font, SettingsTheme.Accent, 18, 84, 394, 38);
+            agyState.TextAlign = ContentAlignment.MiddleLeft;
+            agyToggle = AddButton(antigravity, "Enable token &capture", 424, 80, 198, false, 0);
             agyToggle.Click += delegate
             {
                 ToggleStatusLine(agy, "Antigravity CLI on Windows",
@@ -597,11 +581,11 @@ namespace AiUsage
                     RefreshAgy);
             };
 
-            var close = AddButton(this, "Close", 443, 489, 88, false, 3);
+            var close = AddButton(this, "Close", 560, 534, 104, false, 3);
             close.DialogResult = DialogResult.Cancel;
             CancelButton = close;
             ActiveControl = close;
-            ResumeLayout(false);
+            CompleteLayout();
         }
 
         protected override void OnShown(EventArgs e)
@@ -612,22 +596,12 @@ namespace AiUsage
             RefreshAgy();
         }
 
-        protected override void Dispose(bool disposing)
-        {
-            base.Dispose(disposing);
-            if (disposing)
-            {
-                bodyFont.Dispose();
-                sectionFont.Dispose();
-                titleFont.Dispose();
-            }
-        }
-
         private Panel AddSection(int top, int height, int tab)
         {
             var panel = new Panel
             {
-                Location = new Point(23, top), Size = new Size(508, height), BackColor = Navy, TabIndex = tab
+                Location = new Point(24, top), Size = new Size(640, height),
+                BackColor = SettingsTheme.Surface, TabIndex = tab
             };
             Controls.Add(panel);
             return panel;
@@ -647,33 +621,12 @@ namespace AiUsage
 
         private static Button AddButton(Control parent, string caption, int x, int y, int width, bool primary, int tab)
         {
-            var button = new ConnectionButton
+            var button = new SettingsButton(caption, primary)
             {
-                Text = caption, BackColor = primary ? Mint : Navy, ForeColor = primary ? Ink : Paper,
-                FlatStyle = FlatStyle.Flat, Location = new Point(x, y), Size = new Size(width, 35),
-                UseVisualStyleBackColor = false, TabIndex = tab
+                Location = new Point(x, y), Size = new Size(width, 40), TabIndex = tab
             };
-            button.FlatAppearance.BorderColor = primary ? Mint : Line;
-            button.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(171, 247, 220) : Line;
             parent.Controls.Add(button);
             return button;
-        }
-
-        private sealed class ConnectionButton : Button
-        {
-            protected override void OnPaint(PaintEventArgs e)
-            {
-                if (Enabled)
-                {
-                    base.OnPaint(e);
-                    return;
-                }
-                e.Graphics.Clear(Navy);
-                using (var pen = new Pen(Line))
-                    e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
-                TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, Muted,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.HidePrefix);
-            }
         }
 
         private void RefreshDeepSeek()
@@ -715,7 +668,7 @@ namespace AiUsage
                 StatusLineConnection connection = read();
                 button.Enabled = connection.Installed || connection.CanEnable;
                 button.Text = connection.Installed ? disableCaption : enableCaption;
-                state.ForeColor = connection.Installed ? Mint : Muted;
+                state.ForeColor = connection.Installed ? SettingsTheme.Accent : SettingsTheme.Muted;
                 state.Text = connection.Installed ? feed + " enabled"
                     : connection.CanEnable ? feed + " off" : "A custom status line is already configured.";
                 return connection;
@@ -725,7 +678,7 @@ namespace AiUsage
                 if (!IsConnectionError(error)) throw;
                 button.Enabled = false;
                 button.Text = enableCaption;
-                state.ForeColor = Muted;
+                state.ForeColor = SettingsTheme.Muted;
                 state.Text = error is FormatException ? "Windows settings use an unsupported format."
                     : "Windows settings unavailable.";
                 return null;
@@ -743,10 +696,9 @@ namespace AiUsage
             catch (Exception error)
             {
                 if (!IsConnectionError(error)) throw;
-                MessageBox.Show(this, error is ArgumentException
+                SettingsNotice.Show(this, "DeepSeek", error is ArgumentException
                     ? "Enter a DeepSeek API key without spaces or line breaks."
-                    : "Windows could not save the encrypted key. Check access to your local application data folder.",
-                    "DeepSeek", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    : "Windows could not save the encrypted key. Check access to your local application data folder.");
             }
         }
 
@@ -761,24 +713,22 @@ namespace AiUsage
             catch (Exception error)
             {
                 if (!IsConnectionError(error)) throw;
-                MessageBox.Show(this, "Windows could not remove the saved key. Check access to your local application data folder.",
-                    "DeepSeek", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                SettingsNotice.Show(this, "DeepSeek", "Windows could not remove the saved key. Check access to your local application data folder.");
             }
         }
 
         private void ToggleStatusLine(StatusLineConnection connection, string provider, string disclosure, Action refresh)
         {
             bool enable = !connection.Installed;
-            if (MessageBox.Show(this, (enable ? "Add the AiUsage status line to " : "Remove the AiUsage status line from ") +
+            if (SettingsNotice.Show(this, provider, (enable ? "Add the AiUsage status line to " : "Remove the AiUsage status line from ") +
                 connection.Path + "?\n\nConnections saves a backup of the existing settings alongside the file." +
-                (enable ? disclosure : ""), provider, MessageBoxButtons.OKCancel, MessageBoxIcon.Question,
-                MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+                (enable ? disclosure : ""), enable ? "Enable" : "Disable") != DialogResult.OK) return;
 
             try { connection.Write(enable); }
             catch (Exception error)
             {
                 if (!IsConnectionError(error)) throw;
-                MessageBox.Show(this, error.Message, provider, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                SettingsNotice.Show(this, provider, error.Message);
             }
             finally { refresh(); }
         }

@@ -47,8 +47,9 @@ typedef struct Snapshot {
 } Snapshot;
 
 typedef struct View {
-    bool busy, pinned, compact, failed;
+    bool busy, pinned, compact, failed, groupModels;
     int days, filter, quotaScroll, modelScroll, hover, focus;
+    wchar_t modelProvider[24], modelFilter[128];
 } View;
 
 #define NO_POSITION INT_MIN
@@ -65,7 +66,11 @@ enum {
     ACT_TODAY,
     ACT_WEEK,
     ACT_MONTH,
-    ACT_PROVIDER = 20
+    ACT_GROUP_PROVIDERS,
+    ACT_GROUP_MODELS,
+    ACT_CLEAR_MODEL,
+    ACT_PROVIDER = 20,
+    ACT_MODEL = 32
 };
 
 typedef struct Target {
@@ -78,7 +83,7 @@ typedef struct Layout {
     int count;
     Target targets[256];
     RECT quotaArea, modelArea;
-    int quotaMax, modelMax;
+    int quotaMax, modelMax, modelRowHeight;
 } Layout;
 
 /* Layout rectangles use physical pixels. Scroll positions and heights use
@@ -87,6 +92,7 @@ bool load_snapshot(const wchar_t *path, Snapshot *out);
 int64_t now_utc(void);
 int local_day(int64_t utc);
 int widget_height(const Snapshot *s);
+bool select_analytics_model(View *v, const Snapshot *s, int action);
 void draw_dashboard(HDC dc, int width, int height, int dpi, const Snapshot *s,
                     View *v, Layout *layout);
 void free_drawing(void);

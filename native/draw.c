@@ -8,14 +8,14 @@
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 #define FORMAT(a, ...) format(a, COUNT(a), __VA_ARGS__)
 
-static const COLORREF ink = RGB(14, 20, 31), title = RGB(17, 25, 38);
-static const COLORREF surface = RGB(20, 29, 43), raised = RGB(30, 42, 60);
-static const COLORREF edge = RGB(43, 58, 80), grid = RGB(34, 47, 66);
-static const COLORREF white = RGB(238, 244, 253), secondary = RGB(178, 194, 216);
-static const COLORREF muted = RGB(148, 168, 195), mint = RGB(108, 232, 182);
-static const COLORREF amber = RGB(255, 188, 134);
-static const COLORREF accents[] = { RGB(248, 171, 139), RGB(108, 232, 182),
-    RGB(135, 172, 255), RGB(190, 162, 250) };
+static const COLORREF ink = RGB(16, 17, 22), title = RGB(21, 22, 29);
+static const COLORREF surface = RGB(27, 29, 38), raised = RGB(36, 39, 54);
+static const COLORREF edge = RGB(52, 56, 73), grid = RGB(41, 44, 57);
+static const COLORREF white = RGB(241, 242, 250), secondary = RGB(196, 200, 218);
+static const COLORREF muted = RGB(157, 163, 186), primary = RGB(166, 175, 255);
+static const COLORREF amber = RGB(255, 189, 130);
+static const COLORREF accents[] = { RGB(242, 167, 141), RGB(143, 170, 255),
+    RGB(235, 200, 120), RGB(192, 166, 255) };
 static const wchar_t *const ids[] = { L"claude", L"codex", L"google", L"deepseek" };
 static const wchar_t *const names[] = { L"Claude", L"Codex", L"Google", L"DeepSeek" };
 enum { CLAUDE, CODEX, GOOGLE, DEEPSEEK };
@@ -30,7 +30,8 @@ typedef struct Painter {
     int64_t now;
 } Painter;
 
-static HFONT fonts[33][2];
+enum { FONT_TEXT, FONT_DISPLAY, FONT_NUMBER, FONT_ROLE_COUNT };
+static HFONT fonts[FONT_ROLE_COUNT][33][2];
 static int font_dpi;
 
 static int clamp(int value, int low, int high)
@@ -110,29 +111,6 @@ static void round_box(Painter *p, RECT r, int radius, COLORREF color, COLORREF o
     SelectObject(p->dc, old_brush);
 }
 
-static void gradient(Painter *p, RECT bounds, int radius, COLORREF top, COLORREF bottom)
-{
-    RECT r = physical(p, bounds);
-    int height = r.bottom - r.top;
-    int bands = smaller(height, 24);
-    if (bands <= 0 || r.right <= r.left)
-        return;
-    int saved = SaveDC(p->dc);
-    int diameter = smaller(px(p, radius * 2), smaller(r.right - r.left, height));
-    HRGN region = CreateRoundRectRgn(r.left, r.top, r.right, r.bottom, diameter, diameter);
-    if (!saved || !region || ExtSelectClipRgn(p->dc, region, RGN_AND) == ERROR)
-        round_box(p, bounds, radius, top, top);
-    else
-        for (int i = 0; i < bands; ++i)
-            fill_pixels(p->dc, (RECT){r.left, r.top + i * height / bands, r.right,
-                                      r.top + (i + 1) * height / bands},
-                        blend(top, bottom, bands == 1 ? 0 : i * 100 / (bands - 1)));
-    if (saved)
-        RestoreDC(p->dc, saved);
-    if (region)
-        DeleteObject(region);
-}
-
 static void stroke(Painter *p, int x1, int y1, int x2, int y2)
 {
     MoveToEx(p->dc, px(p, x1), px(p, y1), NULL);
@@ -160,27 +138,58 @@ static void dot(Painter *p, int x, int y, int size, COLORREF color)
 
 void free_drawing(void)
 {
-    for (int size = 0; size < COUNT(fonts); ++size)
-        for (int weight = 0; weight < COUNT(fonts[0]); ++weight)
-            if (fonts[size][weight]) {
-                DeleteObject(fonts[size][weight]);
-                fonts[size][weight] = NULL;
-            }
+    for (int role = 0; role < FONT_ROLE_COUNT; ++role)
+        for (int size = 0; size < COUNT(fonts[role]); ++size)
+            for (int weight = 0; weight < COUNT(fonts[role][size]); ++weight)
+                if (fonts[role][size][weight]) {
+                    DeleteObject(fonts[role][size][weight]);
+                    fonts[role][size][weight] = NULL;
+                }
     font_dpi = 0;
+}
+
+static HFONT create_face(Painter *p, int size, int weight, const wchar_t *family)
+{
+    return CreateFontW(-px(p, size), 0, 0, 0, weight, FALSE, FALSE, FALSE,
+                       DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                       CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, family);
+}
+
+static HGDIOBJ font_face(Painter *p, int size, bool strong, int role)
+{
+    static const wchar_t *const families[] = {
+        L"Segoe UI Variable Text", L"Segoe UI Variable Display", L"Consolas"
+    };
+    size = clamp(size, 1, COUNT(fonts[role]) - 1);
+    HFONT *font = &fonts[role][size][strong];
+    if (!*font) {
+        int weight = !strong ? FW_NORMAL : role == FONT_NUMBER ? FW_BOLD : FW_SEMIBOLD;
+        *font = create_face(p, size, weight, families[role]);
+        if (*font) {
+            wchar_t realized[LF_FACESIZE] = L"";
+            HGDIOBJ previous = SelectObject(p->dc, *font);
+            if (previous && previous != HGDI_ERROR) {
+                GetTextFaceW(p->dc, COUNT(realized), realized);
+                SelectObject(p->dc, previous);
+            }
+            if (_wcsicmp(realized, families[role]) != 0) {
+                DeleteObject(*font);
+                *font = NULL;
+            }
+        }
+        if (!*font)
+            *font = create_face(p, size, weight, role == FONT_NUMBER ? L"Courier New" : L"Segoe UI");
+    }
+    return *font ? (HGDIOBJ)*font : GetStockObject(DEFAULT_GUI_FONT);
 }
 
 static HGDIOBJ face(Painter *p, int size, bool strong)
 {
-    HFONT *font = &fonts[size][strong];
-    if (!*font)
-        *font = CreateFontW(-px(p, size), 0, 0, 0, strong ? FW_SEMIBOLD : FW_NORMAL,
-            FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-            CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
-    return *font ? (HGDIOBJ)*font : GetStockObject(DEFAULT_GUI_FONT);
+    return font_face(p, size, strong, size >= 16 ? FONT_DISPLAY : FONT_TEXT);
 }
 
-static void label(Painter *p, RECT bounds, const wchar_t *text, int size, COLORREF color,
-                  bool strong, UINT alignment)
+static void draw_label(Painter *p, RECT bounds, const wchar_t *text, COLORREF color,
+                       UINT alignment, HGDIOBJ font)
 {
     RECT r = physical(p, bounds);
     if (r.left >= r.right || r.top >= r.bottom)
@@ -188,20 +197,42 @@ static void label(Painter *p, RECT bounds, const wchar_t *text, int size, COLORR
     int margin = larger(2, px(p, 2));
     r.top -= margin;
     r.bottom += margin;
-    HGDIOBJ previous = SelectObject(p->dc, face(p, size, strong));
+    HGDIOBJ previous = SelectObject(p->dc, font);
     SetTextColor(p->dc, color);
     DrawTextW(p->dc, text, -1, &r,
               alignment | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
     SelectObject(p->dc, previous);
 }
 
-static int text_width(Painter *p, const wchar_t *text, int size, bool strong)
+static void label(Painter *p, RECT bounds, const wchar_t *text, int size, COLORREF color,
+                  bool strong, UINT alignment)
+{
+    draw_label(p, bounds, text, color, alignment, face(p, size, strong));
+}
+
+static void number_label(Painter *p, RECT bounds, const wchar_t *text, int size, COLORREF color,
+                         bool strong, UINT alignment)
+{
+    draw_label(p, bounds, text, color, alignment, font_face(p, size, strong, FONT_NUMBER));
+}
+
+static int label_width(Painter *p, const wchar_t *text, HGDIOBJ font)
 {
     SIZE width = {0};
-    HGDIOBJ previous = SelectObject(p->dc, face(p, size, strong));
+    HGDIOBJ previous = SelectObject(p->dc, font);
     GetTextExtentPoint32W(p->dc, text, (int)wcslen(text), &width);
     SelectObject(p->dc, previous);
     return (width.cx * 96 + p->dpi - 1) / p->dpi;
+}
+
+static int text_width(Painter *p, const wchar_t *text, int size, bool strong)
+{
+    return label_width(p, text, face(p, size, strong));
+}
+
+static int number_width(Painter *p, const wchar_t *text, int size, bool strong)
+{
+    return label_width(p, text, font_face(p, size, strong, FONT_NUMBER));
 }
 
 static int add_target(Painter *p, RECT bounds, int action, const wchar_t *tip)
@@ -235,7 +266,7 @@ static void focus_ring(Painter *p, RECT r)
     RECT b = physical(p, box(r.left + 2, r.top + 2, r.right - r.left - 4, r.bottom - r.top - 4));
     HGDIOBJ brush = SelectObject(p->dc, GetStockObject(NULL_BRUSH));
     HGDIOBJ pen = SelectObject(p->dc, GetStockObject(DC_PEN));
-    SetDCPenColor(p->dc, mint);
+    SetDCPenColor(p->dc, primary);
     RoundRect(p->dc, b.left, b.top, b.right, b.bottom, px(p, 10), px(p, 10));
     SelectObject(p->dc, pen);
     SelectObject(p->dc, brush);
@@ -251,16 +282,32 @@ static void stroke_path(Painter *p, int x, int y, const POINT *offsets, int coun
     Polyline(p->dc, points, count);
 }
 
+static void fill_glyph(Painter *p, int x, int y, const POINT *offsets, int count, COLORREF color)
+{
+    POINT points[24];
+    for (int i = 0; i < count; ++i)
+        points[i] = (POINT){px(p, x + offsets[i].x), px(p, y + offsets[i].y)};
+    HGDIOBJ pen = SelectObject(p->dc, GetStockObject(NULL_PEN));
+    HGDIOBJ brush = SelectObject(p->dc, GetStockObject(DC_BRUSH));
+    SetDCBrushColor(p->dc, color);
+    Polygon(p->dc, points, count);
+    SelectObject(p->dc, brush);
+    SelectObject(p->dc, pen);
+}
+
 static void icon(Painter *p, int type, int x, int y, COLORREF color)
 {
     static const POINT pin[] = {{2,-7},{7,-2},{3,-1},{1,4},{-4,-1},{1,-3},{2,-7}};
     static const POINT gear[] = {{-2,-6},{2,-6},{3,-4},{5,-3},{6,0},{5,3},{3,4},
                                  {2,6},{-2,6},{-3,4},{-5,3},{-6,0},{-5,-3},{-3,-4},{-2,-6}};
-    static const POINT chevron[] = {{-5,-4},{-1,0},{-5,4}};
-    static const POINT whale[] = {{-7,0},{-5,-2},{-2,-3},{1,-2},{3,0},
-                                  {5,-1},{7,-4},{5,2},{2,4},{-2,4},{-5,2},{-7,0}};
-    static const POINT rays[] = {{0,-7},{4,-5},{6,-2},{6,3},{3,5},{-1,7},
-                                 {-5,5},{-7,1},{-5,-3}};
+    static const POINT prompt[] = {{-4,-2},{-1,0},{-4,3}};
+    static const POINT burst[] = {{-1,-8},{1,-3},{4,-7},{3,-2},{7,-4},{4,-1},
+        {8,0},{4,2},{7,5},{3,4},{4,8},{1,4},{-1,8},{-2,4},{-6,7},{-4,3},
+        {-8,4},{-4,1},{-8,-1},{-4,-2},{-7,-5},{-3,-3},{-4,-7},{-1,-4}};
+    static const POINT spark[] = {{0,-8},{2,-3},{4,-1},{8,0},{4,1},{2,3},
+        {0,8},{-2,3},{-4,1},{-8,0},{-4,-1},{-2,-3}};
+    static const POINT whale[] = {{-8,1},{-7,-1},{-4,-3},{-1,-3},{2,-1},{4,0},
+        {6,-2},{5,-5},{7,-4},{9,-5},{8,-2},{6,2},{3,4},{-2,5},{-6,4},{-8,2}};
     HGDIOBJ pen = SelectObject(p->dc, GetStockObject(DC_PEN));
     HGDIOBJ brush = SelectObject(p->dc, GetStockObject(NULL_BRUSH));
     SetDCPenColor(p->dc, color);
@@ -299,25 +346,24 @@ static void icon(Painter *p, int type, int x, int y, COLORREF color)
         stroke(p, x, y-2, x+1, y-2);
         break;
     case ICON_CLAUDE:
-        for (int i = 0; i < COUNT(rays); ++i)
-            stroke(p, x, y, x + rays[i].x, y + rays[i].y);
+        fill_glyph(p, x, y, burst, COUNT(burst), color);
         break;
     case ICON_CODEX:
-        stroke_path(p, x, y, chevron, COUNT(chevron));
-        stroke(p, x+1, y+4, x+6, y+4);
+        dot(p, x - 5, y - 7, 10, color);
+        dot(p, x - 8, y - 4, 9, color);
+        dot(p, x, y - 4, 8, color);
+        round_box(p, box(x - 7, y - 2, 14, 7), 3, color, color);
+        SetDCPenColor(p->dc, ink);
+        stroke_path(p, x, y, prompt, COUNT(prompt));
+        fill(p, box(x, y + 2, 4, 1), ink);
         break;
-    case ICON_GOOGLE: {
-        POINT spark[] = {{0,-8},{2,-2},{8,0},{2,2},{0,8},{-2,2},{-8,0},{-2,-2}};
-        for (int i = 0; i < COUNT(spark); ++i)
-            spark[i] = (POINT){px(p, x+spark[i].x), px(p, y+spark[i].y)};
-        SelectObject(p->dc, GetStockObject(DC_BRUSH));
-        SetDCBrushColor(p->dc, color);
-        Polygon(p->dc, spark, COUNT(spark));
+    case ICON_GOOGLE:
+        fill_glyph(p, x, y, spark, COUNT(spark), color);
         break;
-    }
     case ICON_DEEPSEEK:
-        stroke_path(p, x, y, whale, COUNT(whale));
-        stroke(p, x-3, y, x-2, y);
+        fill_glyph(p, x, y, whale, COUNT(whale), color);
+        dot(p, x - 5, y - 1, 2, ink);
+        line(p, x - 7, y + 2, x - 3, y + 2, ink);
         break;
     }
     SelectObject(p->dc, brush);
@@ -339,7 +385,7 @@ static const wchar_t *provider_name(const Provider *provider, int kind)
 
 static COLORREF provider_color(int kind)
 {
-    return kind >= 0 ? accents[kind] : mint;
+    return kind >= 0 ? accents[kind] : primary;
 }
 
 static int provider_count(const Snapshot *s)
@@ -357,7 +403,7 @@ static bool has_percent(const Meter *meter)
     return isfinite(meter->remaining) && meter->remaining >= 0;
 }
 
-enum { CARD_HEADER = 29, CARD_GAP = 7 };
+enum { CARD_HEADER = 33, CARD_GAP = 8 };
 
 static int meter_height(const Meter *meter, int kind)
 {
@@ -461,7 +507,7 @@ static void freshness(Painter *p, RECT bounds)
             latest = s->providers[i].updated;
     wchar_t age[40], text[64];
     const wchar_t *tip = L"Latest successful provider update";
-    COLORREF color = mint;
+    COLORREF color = primary;
     if (p->view->busy) {
         FORMAT(text, L"Refreshing…");
         tip = L"Fetching provider data and local usage";
@@ -489,15 +535,14 @@ static void draw_title(Painter *p, int width)
 {
     bool compact = p->view->compact;
     int x = compact ? 14 : 23;
-    int step = compact ? 29 : 36;
+    int step = compact ? 31 : 38;
     fill(p, box(0, 0, width, 48), title);
     line(p, 0, 48, width, 48, edge);
-    round_box(p, box(x, 11, 26, 26), 7, RGB(25, 53, 53), RGB(25, 53, 53));
+    round_box(p, box(x, 11, 26, 26), 6, raised, edge);
     for (int i = 0; i < 3; ++i) {
         int height = 6 + i * 4;
-        round_box(p, box(x + 6 + i * 5, 31 - height, 3, height), 1, mint, mint);
+        round_box(p, box(x + 6 + i * 5, 31 - height, 3, height), 1, primary, primary);
     }
-    label(p, box(x + 36, 0, 90, 48), L"AiUsage", 16, white, true, DT_LEFT);
     const wchar_t *tips[] = {
         p->view->busy ? L"Refreshing data" : L"Refresh now",
         p->view->pinned ? L"Unpin window" : L"Keep window on top",
@@ -505,6 +550,7 @@ static void draw_title(Painter *p, int width)
         L"Settings", L"Minimize", L"Hide to tray"
     };
     int first = width - x - 28 - (COUNT(tips) - 1) * step;
+    label(p, box(x + 36, 0, first - x - 44, 48), L"AiUsage", 17, white, true, DT_LEFT);
     for (int i = 0; i < COUNT(tips); ++i) {
         int action = ACT_REFRESH + i;
         RECT r = box(first + i * step, 10, 28, 28);
@@ -515,7 +561,7 @@ static void draw_title(Painter *p, int width)
             COLORREF color = action == ACT_HIDE ? RGB(68, 36, 49) : raised;
             round_box(p, r, 6, color, color);
         }
-        icon(p, action, r.left + 14, 24, active ? mint : hovered(p, target) ? white : secondary);
+        icon(p, action, r.left + 14, 24, active ? primary : hovered(p, target) ? white : secondary);
         if (focused(p, target))
             focus_ring(p, r);
     }
@@ -576,14 +622,20 @@ static void draw_meter(Painter *p, RECT row, const Meter *meter, int kind, bool 
         FORMAT(tail, L"%ls", value);
 
     int width = row.right - row.left;
-    int available = smaller(width * 57 / 100, text_width(p, tail, 11, true) + 2);
+    const wchar_t *digits = value + (*value == L'-' || *value == L'$');
+    bool numeric = percent || (*digits >= L'0' && *digits <= L'9');
+    int tail_width = numeric ? number_width(p, tail, 11, true) : text_width(p, tail, 11, true);
+    int available = smaller(width * 57 / 100, tail_width + 2);
     COLORREF warning = stale || (percent && remaining <= 10) ? amber : white;
     if (!percent && _wcsicmp(value, L"Disabled") == 0)
         warning = muted;
-    label(p, box(row.left, row.top, width - available - 6, 16),
+    label(p, box(row.left, row.top, width - available - 8, 16),
           meter_label(meter, kind), 12, secondary, false, DT_LEFT);
-    label(p, box(row.right - available, row.top, available, 16), tail,
-          11, warning, true, DT_RIGHT);
+    RECT value_bounds = box(row.right - available, row.top, available, 16);
+    if (numeric)
+        number_label(p, value_bounds, tail, 11, warning, true, DT_RIGHT);
+    else
+        label(p, value_bounds, tail, 11, warning, true, DT_RIGHT);
     if (percent) {
         RECT track = box(row.left, row.top + 18, width, 4);
         round_box(p, track, 2, edge, edge);
@@ -629,7 +681,7 @@ static void draw_provider(Painter *p, RECT card, int index)
     FORMAT(diagnostic, L"%ls · %ls%ls%ls%ls%ls", name, status,
            *provider->detail ? L"\n" : L"", provider->detail, *stamp ? L"\nUpdated " : L"", stamp);
 
-    int left = card.left + 11, right = card.right - 11;
+    int left = card.left + 13, right = card.right - 13;
     int width = right - left, top = card.top + CARD_HEADER;
     int count = meter_count(provider);
     /* A tooltip overlay within this card can also drive its hover outline. */
@@ -653,13 +705,13 @@ static void draw_provider(Painter *p, RECT card, int index)
     COLORREF fill_color = selected ? blend(surface, accent, 9) : hover ? raised : surface;
     COLORREF border = selected ? blend(edge, accent, 62) : hover ? blend(edge, accent, 28) : edge;
     round_box(p, card, 10, fill_color, border);
-    round_box(p, box(left, card.top + 8, 21, 21), 5,
+    round_box(p, box(left, card.top + 7, 23, 23), 6,
               blend(fill_color, accent, 15), blend(fill_color, accent, 15));
     if (kind >= 0)
-        icon(p, ICON_CLAUDE + kind, left + 10, card.top + 18, accent);
+        icon(p, ICON_CLAUDE + kind, left + 11, card.top + 18, accent);
     else
-        dot(p, left + 8, card.top + 16, 5, accent);
-    label(p, box(left + 29, card.top + 6, width - 52, 25), name, 14, white, true, DT_LEFT);
+        dot(p, left + 9, card.top + 16, 5, accent);
+    label(p, box(left + 32, card.top + 6, width - 55, 25), name, 14, white, true, DT_LEFT);
     if (compact || warning) {
         RECT info = box(right - 18, card.top + 8, 18, 20);
         icon(p, ICON_INFO, right - 8, card.top + 18, warning ? amber : muted);
@@ -748,11 +800,21 @@ typedef struct Model {
     Totals total;
 } Model;
 
+enum { LEADING_MODELS = 5, CHART_SERIES = LEADING_MODELS + 1 };
+typedef struct Series {
+    const wchar_t *name;
+    COLORREF color;
+    int action;
+    TokenCount tokens, daily[30];
+} Series;
+
 typedef struct Analytics {
-    int days, start, recorded, model_count;
+    int days, start, recorded, model_count, selected, series_count;
     bool google_history, ready;
     Totals total, daily[30];
+    TokenCount mix;
     Model *models;
+    Series series[CHART_SERIES];
 } Analytics;
 
 static void add_tokens(TokenCount *total, TokenCount count)
@@ -775,14 +837,16 @@ static double token_magnitude(TokenCount count)
     return (double)count.billions * TOKENS_PER_BILLION + count.remainder;
 }
 
-static void add_usage(Totals *t, const Usage *u)
+static TokenCount add_usage(Totals *t, const Usage *u)
 {
     const int64_t fields[] = {u->input, u->output, u->read, u->write};
     bool priced = u->cost >= 0 && isfinite(u->cost);
+    TokenCount tokens = {0};
     ++t->rows;
     for (int i = 0; i < COUNT(fields); ++i) {
         uint64_t n = fields[i] < 0 ? 0 : (uint64_t)fields[i];
         TokenCount count = {n / TOKENS_PER_BILLION, (unsigned)(n % TOKENS_PER_BILLION)};
+        add_tokens(&tokens, count);
         add_tokens(&t->tokens[i], count);
         if (!priced)
             add_tokens(&t->unpriced_tokens, count);
@@ -791,6 +855,7 @@ static void add_usage(Totals *t, const Usage *u)
         t->cost += u->cost;
         ++t->priced;
     }
+    return tokens;
 }
 
 static const wchar_t *model_name(const Usage *u)
@@ -798,10 +863,32 @@ static const wchar_t *model_name(const Usage *u)
     return with_default(u->model, L"Unknown model");
 }
 
+bool select_analytics_model(View *v, const Snapshot *s, int action)
+{
+    if (action == ACT_CLEAR_MODEL && *v->modelProvider) {
+        *v->modelProvider = *v->modelFilter = L'\0';
+        return true;
+    }
+    int row = action - ACT_MODEL;
+    if (row < 0 || row >= s->rowCount || row >= COUNT(s->rows))
+        return false;
+    const Usage *u = &s->rows[row];
+    if (u->provider < 0 || u->provider >= provider_count(s))
+        return false;
+    const wchar_t *id = s->providers[u->provider].id;
+    if (wcscmp(v->modelProvider, id) == 0 && wcscmp(v->modelFilter, u->model) == 0) {
+        *v->modelProvider = *v->modelFilter = L'\0';
+    } else {
+        wcscpy(v->modelProvider, id);
+        wcscpy(v->modelFilter, u->model);
+    }
+    return true;
+}
+
 static int compare_model(const void *left, const void *right)
 {
     const Usage *a = ((const Model *)left)->usage, *b = ((const Model *)right)->usage;
-    int model = wcscmp(model_name(a), model_name(b));
+    int model = wcscmp(a->model, b->model);
     return model ? model : a->provider - b->provider;
 }
 
@@ -816,19 +903,36 @@ static int compare_rank(const void *left, const void *right)
     return compare_model(left, right);
 }
 
+static COLORREF model_color(int rank)
+{
+    switch (rank) {
+    case 0: return primary;
+    case 1: return provider_color(CLAUDE);
+    case 2: return RGB(111, 210, 190);
+    case 3: return RGB(224, 150, 199);
+    case 4: return provider_color(GOOGLE);
+    default: return blend(surface, muted, 68);
+    }
+}
+
 static Analytics collect_analytics(const Painter *p)
 {
     const Snapshot *s = p->snapshot;
     Analytics a = {0};
+    a.selected = -1;
     a.days = p->view->days;
     a.start = local_day(p->now) - a.days + 1;
     int count = clamp(s->rowCount, 0, COUNT(s->rows));
     int providers = provider_count(s);
     int filter = p->view->filter;
-    int google = -1;
-    for (int i = 0; i < providers; ++i)
+    bool model_filter = *p->view->modelProvider != L'\0';
+    int google = -1, selected_provider = -1;
+    for (int i = 0; i < providers; ++i) {
         if (provider_kind(&s->providers[i]) == GOOGLE)
             google = i;
+        if (model_filter && wcscmp(s->providers[i].id, p->view->modelProvider) == 0)
+            selected_provider = i;
+    }
     if (count > 0)
         a.models = calloc((size_t)count, sizeof(a.models[0]));
     a.ready = count == 0 || a.models != NULL;
@@ -841,26 +945,86 @@ static Analytics collect_analytics(const Painter *p)
         int64_t day = (int64_t)u->day - a.start;
         if (day < 0 || day >= a.days || (filter >= 0 && u->provider != filter))
             continue;
-        if (a.daily[day].rows == 0)
-            ++a.recorded;
-        add_usage(&a.daily[day], u);
-        add_usage(&a.total, u);
         if (a.models)
             a.models[a.model_count++].usage = u;
     }
-    if (a.model_count == 0)
-        return a;
-    qsort(a.models, (size_t)a.model_count, sizeof(a.models[0]), compare_model);
     int grouped = 0;
-    for (int i = 0; i < a.model_count; ++i) {
-        const Usage *u = a.models[i].usage;
-        if (grouped == 0 || compare_model(&a.models[i], &a.models[grouped - 1]) != 0) {
-            a.models[grouped++] = (Model){.usage = u};
+    if (a.model_count) {
+        qsort(a.models, (size_t)a.model_count, sizeof(a.models[0]), compare_model);
+        for (int i = 0; i < a.model_count; ++i) {
+            const Usage *u = a.models[i].usage;
+            if (grouped == 0 || compare_model(&a.models[i], &a.models[grouped - 1]) != 0)
+                a.models[grouped++] = (Model){.usage = u};
+            add_usage(&a.models[grouped - 1].total, u);
         }
-        add_usage(&a.models[grouped - 1].total, u);
+        qsort(a.models, (size_t)grouped, sizeof(a.models[0]), compare_rank);
     }
     a.model_count = grouped;
-    qsort(a.models, (size_t)grouped, sizeof(a.models[0]), compare_rank);
+    for (int i = 0; i < grouped; ++i) {
+        const Model *m = &a.models[i];
+        add_tokens(&a.mix, token_count(&m->total));
+        if (m->usage->provider == selected_provider && wcscmp(m->usage->model, p->view->modelFilter) == 0)
+            a.selected = i;
+    }
+
+    bool by_model = p->view->groupModels && a.ready;
+    int leading = smaller(a.model_count, LEADING_MODELS);
+    if (by_model && model_filter) {
+        if (a.selected >= 0) {
+            const Usage *u = a.models[a.selected].usage;
+            a.series[a.series_count++] = (Series){
+                .name = model_name(u), .color = model_color(a.selected),
+                .action = ACT_MODEL + (int)(u - s->rows)
+            };
+        }
+    } else if (by_model) {
+        for (int i = 0; i < leading; ++i) {
+            const Usage *u = a.models[i].usage;
+            a.series[a.series_count++] = (Series){
+                .name = model_name(u), .color = model_color(i),
+                .action = ACT_MODEL + (int)(u - s->rows)
+            };
+        }
+        if (grouped > leading)
+            a.series[a.series_count++] = (Series){.name = L"Other models", .color = model_color(leading)};
+    } else {
+        for (int i = 0; i < providers; ++i) {
+            const Provider *provider = &s->providers[i];
+            int kind = provider_kind(provider);
+            a.series[a.series_count++] = (Series){
+                .name = provider_name(provider, kind), .color = provider_color(kind),
+                .action = ACT_PROVIDER + i
+            };
+        }
+    }
+
+    for (int i = 0; i < count; ++i) {
+        const Usage *u = &s->rows[i];
+        int64_t day = (int64_t)u->day - a.start;
+        if (day < 0 || day >= a.days || u->provider < 0 || u->provider >= providers ||
+            (filter >= 0 && u->provider != filter) ||
+            (model_filter && (u->provider != selected_provider || wcscmp(u->model, p->view->modelFilter) != 0)))
+            continue;
+        if (a.daily[day].rows == 0)
+            ++a.recorded;
+        TokenCount tokens = add_usage(&a.daily[day], u);
+        add_usage(&a.total, u);
+        if (a.days == 1 || !a.series_count)
+            continue;
+        int series = u->provider;
+        if (by_model) {
+            series = 0;
+            if (!model_filter) {
+                Model key = {.usage = u};
+                while (series < leading && compare_model(&key, &a.models[series]) != 0)
+                    ++series;
+                if (series == a.series_count)
+                    continue;
+            }
+        }
+        add_tokens(&a.series[series].daily[day], tokens);
+        add_tokens(&a.series[series].tokens, tokens);
+    }
     return a;
 }
 
@@ -915,6 +1079,8 @@ static void cost_detail(wchar_t *text, size_t count, const Totals *t)
         format(text, count, L"No local cost data");
     else if (!t->priced)
         format(text, count, L"Rates unavailable for %ls tokens", unpriced);
+    else if (!isfinite(t->cost))
+        format(text, count, L"Cost estimate unavailable");
     else if (t->priced < t->rows)
         format(text, count, L"Partial estimate · %ls USD\n%ls tokens have no known price", amount, unpriced);
     else
@@ -936,10 +1102,10 @@ static void draw_periods(Painter *p, RECT bounds)
         int target = add_target(p, r, ACT_TODAY + i, tip);
         bool selected = p->view->days == days[i];
         if (selected || hovered(p, target)) {
-            COLORREF color = selected ? blend(surface, mint, 18) : raised;
+            COLORREF color = selected ? blend(surface, primary, 17) : raised;
             round_box(p, r, 5, color, color);
         }
-        label(p, r, captions[i], 11, selected ? mint : secondary, true, DT_CENTER);
+        label(p, r, captions[i], 11, selected ? primary : secondary, true, DT_CENTER);
         if (focused(p, target))
             focus_ring(p, r);
     }
@@ -957,7 +1123,7 @@ static double chart_step(double raw)
     return 10 * magnitude;
 }
 
-static void draw_plot(Painter *p, RECT plot, const Analytics *a, COLORREF accent)
+static void draw_plot(Painter *p, RECT plot, const Analytics *a)
 {
     double peak = 0;
     for (int i = 0; i < a->days; ++i)
@@ -973,7 +1139,7 @@ static void draw_plot(Painter *p, RECT plot, const Analytics *a, COLORREF accent
         if (i == 0 || peak > 0) {
             wchar_t tick[32];
             compact_number(tick, COUNT(tick), step * i);
-            label(p, box(plot.left - 47, y - 8, 39, 16), tick, 11, secondary, false, DT_RIGHT);
+            number_label(p, box(plot.left - 47, y - 8, 39, 16), tick, 11, secondary, false, DT_RIGHT);
         }
     }
 
@@ -981,9 +1147,9 @@ static void draw_plot(Painter *p, RECT plot, const Analytics *a, COLORREF accent
         const Totals *day = &a->daily[i];
         int left = plot.left + i * width / a->days, right = plot.left + (i + 1) * width / a->days;
         int slot = right - left, center = left + slot / 2;
-        int bar = smaller(a->days == 1 ? 64 : 34, larger(2, slot * (a->days > 7 ? 68 : 56) / 100));
+        int bar = smaller(34, larger(2, slot * (a->days > 7 ? 68 : 56) / 100));
         bool last = i == a->days - 1;
-        wchar_t date[96], exact[48], cost[180], tip[360];
+        wchar_t date[96], exact[48], cost[180], tip[1024];
         date_text(a->start + i, L"dddd, MMMM d, yyyy", date, COUNT(date));
         exact_number(exact, COUNT(exact), token_count(day));
         cost_detail(cost, COUNT(cost), day);
@@ -991,18 +1157,38 @@ static void draw_plot(Painter *p, RECT plot, const Analytics *a, COLORREF accent
             FORMAT(tip, L"%ls\n%ls tokens\n%ls", date, exact, cost);
         else
             FORMAT(tip, L"%ls\nNo local usage recorded", date);
+        for (int j = 0; j < a->series_count; ++j) {
+            const Series *series = &a->series[j];
+            if (token_magnitude(series->daily[i]) <= 0)
+                continue;
+            exact_number(exact, COUNT(exact), series->daily[i]);
+            size_t length = wcslen(tip);
+            format(tip + length, COUNT(tip) - length, L"\n%.56ls%ls · %ls",
+                   series->name, wcslen(series->name) > 56 ? L"…" : L"", exact);
+        }
         int target = add_target(p, box(left, plot.top - 2, slot, height + 22), ACT_NONE, tip);
         bool hover = hovered(p, target);
         if (hover)
-            round_box(p, box(left + 1, plot.top - 2, slot - 2, height + 3),
-                      4, blend(surface, accent, 15), blend(surface, accent, 28));
+            round_box(p, box(left, plot.top - 2, slot, height + 3),
+                      4, blend(surface, primary, 12), blend(surface, primary, 25));
 
         double tokens = token_magnitude(token_count(day));
         if (tokens > 0) {
-            int tall = larger(2, (int)round(height * tokens / ceiling));
-            gradient(p, box(center - bar / 2, plot.bottom - tall, bar, tall), 4,
-                     blend(surface, accent, last || hover ? 100 : 88),
-                     blend(surface, accent, last || hover ? 64 : 37));
+            int tall = larger(1, (int)round(height * tokens / ceiling));
+            int bottom = plot.bottom;
+            double cumulative = 0;
+            for (int j = 0; j < a->series_count; ++j) {
+                const Series *series = &a->series[j];
+                cumulative += token_magnitude(series->daily[i]);
+                int top = plot.bottom - (int)round(tall * cumulative / tokens);
+                if (top < bottom) {
+                    fill(p, box(center - bar / 2, top, bar, bottom - top),
+                         hover ? blend(series->color, white, 14) : series->color);
+                    if (bottom != plot.bottom && bottom - top >= 4)
+                        fill(p, box(center - bar / 2, bottom - 1, bar, 1), surface);
+                    bottom = top;
+                }
+            }
         } else if (peak > 0) {
             fill(p, box(center - bar / 2, plot.bottom - 1, bar, 2), edge);
         }
@@ -1021,14 +1207,131 @@ static void draw_plot(Painter *p, RECT plot, const Analytics *a, COLORREF accent
               12, secondary, false, DT_CENTER);
 }
 
-static void draw_chart(Painter *p, RECT card, const Analytics *a, COLORREF accent)
+static void draw_groups(Painter *p, RECT r)
+{
+    static const wchar_t *const groups[] = {L"Provider", L"Model"};
+    round_box(p, r, 6, ink, edge);
+    for (int i = 0; i < COUNT(groups); ++i) {
+        int half = (r.right - r.left - 4) / 2;
+        RECT item = box(r.left + 2 + half * i, r.top + 2, half, r.bottom - r.top - 4);
+        bool selected = p->view->groupModels == (i != 0);
+        int target = add_target(p, item, ACT_GROUP_PROVIDERS + i,
+                                i == 0 ? L"Stack daily tokens by provider" : L"Stack daily tokens by model");
+        if (selected || hovered(p, target)) {
+            COLORREF color = selected ? blend(surface, primary, 17) : raised;
+            round_box(p, item, 4, color, color);
+        }
+        label(p, item, groups[i], 11, selected ? primary : secondary, true, DT_CENTER);
+        if (focused(p, target))
+            focus_ring(p, item);
+    }
+}
+
+static int model_target(Painter *p, RECT row, const Analytics *a, int rank)
+{
+    const Model *model = &a->models[rank];
+    const Provider *provider = &p->snapshot->providers[model->usage->provider];
+    wchar_t exact[48], cost[180], tip[512];
+    TokenCount tokens = token_count(&model->total);
+    exact_number(exact, COUNT(exact), tokens);
+    cost_detail(cost, COUNT(cost), &model->total);
+    double mix = token_magnitude(a->mix);
+    double share = mix > 0 ? token_magnitude(tokens) * 100 / mix : 0;
+    FORMAT(tip, L"%ls · %ls\n%ls tokens · %.1f%% of model mix\n%ls\n%ls",
+           model_name(model->usage), provider_name(provider, provider_kind(provider)), exact, share, cost,
+           a->selected == rank ? L"Select to clear this model filter" : L"Select to filter analytics to this model");
+    return add_target(p, row, ACT_MODEL + (int)(model->usage - p->snapshot->rows), tip);
+}
+
+static void draw_today(Painter *p, RECT area, const Analytics *a)
+{
+    int width = area.right - area.left;
+    int available = area.bottom - area.top;
+    int count = a->selected >= 0 ? 1 : smaller(a->model_count, available / 20);
+    count = smaller(count, LEADING_MODELS);
+    if (!a->total.rows || !a->ready || count == 0 || !token_magnitude(token_count(&a->total))) {
+        const wchar_t *message = L"No local usage today";
+        if (!a->ready)
+            message = L"Model rankings unavailable";
+        else if (a->total.rows)
+            message = L"No tokens recorded today";
+        label(p, area, message, 12, secondary, false, DT_CENTER);
+        return;
+    }
+
+    int name_width = clamp(width * 33 / 100, 92, 188);
+    int bars = width - name_width - 69;
+    int height = smaller(26, available / count);
+    int first = larger(0, a->selected);
+    double largest = token_magnitude(token_count(&a->models[first].total));
+    for (int i = 0; i < count; ++i) {
+        int rank = first + i, y = area.top + i * height;
+        const Model *model = &a->models[rank];
+        double tokens = token_magnitude(token_count(&model->total));
+        wchar_t amount[36];
+        compact_number(amount, COUNT(amount), tokens);
+        RECT row = box(area.left - 4, y, width + 8, height);
+        int target = model_target(p, row, a, rank);
+        if (hovered(p, target) || a->selected == rank)
+            round_box(p, row, 5, raised, raised);
+        label(p, box(area.left, y, name_width - 9, height), model_name(model->usage),
+              12, white, true, DT_LEFT);
+        RECT track = box(area.left + name_width, y + (height - 8) / 2, bars, 8);
+        round_box(p, track, 4, grid, grid);
+        if (tokens > 0) {
+            track.right = track.left + larger(1, (int)round(bars * tokens / largest));
+            COLORREF color = model_color(rank);
+            round_box(p, track, 4, color, color);
+        }
+        number_label(p, box(area.right - 61, y, 61, height), amount, 12, white, true, DT_RIGHT);
+        if (focused(p, target))
+            focus_ring(p, row);
+    }
+}
+
+static void draw_legend(Painter *p, RECT area, const Analytics *a, const int *indices, int count, int columns)
+{
+    int width = area.right - area.left;
+    for (int i = 0; i < count; ++i) {
+        const Series *series = &a->series[indices[i]];
+        int column = i % columns;
+        int left = area.left + column * width / columns;
+        RECT item = box(left, area.top + i / columns * 19,
+                        area.left + (column + 1) * width / columns - left - 4, 18);
+        wchar_t tip[420], exact[48];
+        exact_number(exact, COUNT(exact), series->tokens);
+        double share = token_magnitude(series->tokens) * 100 / token_magnitude(token_count(&a->total));
+        if (series->action >= ACT_MODEL) {
+            const Usage *u = &p->snapshot->rows[series->action - ACT_MODEL];
+            const Provider *provider = &p->snapshot->providers[u->provider];
+            FORMAT(tip, L"%ls · %ls\n%ls tokens · %.1f%% of total\nSelect to toggle this model filter",
+                   series->name, provider_name(provider, provider_kind(provider)), exact, share);
+        } else if (series->action >= ACT_PROVIDER) {
+            FORMAT(tip, L"%ls\n%ls tokens · %.1f%% of total\nSelect to toggle this provider filter",
+                   series->name, exact, share);
+        } else {
+            FORMAT(tip, L"%ls\n%ls tokens across %d models outside the top %d",
+                   series->name, exact, a->model_count - LEADING_MODELS, LEADING_MODELS);
+        }
+        int target = add_target(p, item, series->action, tip);
+        if (hovered(p, target))
+            round_box(p, item, 4, raised, raised);
+        dot(p, item.left + 4, item.top + 5, 8, series->color);
+        label(p, box(item.left + 17, item.top, item.right - item.left - 21, 18),
+              series->name, 11, secondary, true, DT_LEFT);
+        if (focused(p, target))
+            focus_ring(p, item);
+    }
+}
+
+static void draw_chart(Painter *p, RECT card, const Analytics *a)
 {
     int width = card.right - card.left;
     int pad = width < 405 ? 12 : 16;
-    int left = card.left + pad, right = card.right - pad, top = card.top + 8;
+    int left = card.left + pad, right = card.right - pad, top = card.top + 9;
     int half = (right - left) / 2;
-    bool short_card = card.bottom - card.top < 192;
-    int hero_height = short_card ? 33 : 39;
+    bool short_card = card.bottom - card.top < 200;
+    int hero_height = short_card ? 30 : 37;
     int hero_bottom = top + 15 + hero_height;
     wchar_t total[36], exact[48], cost[40], cost_tip[180], tip[380];
     compact_number(total, COUNT(total), token_magnitude(token_count(&a->total)));
@@ -1037,27 +1340,47 @@ static void draw_chart(Painter *p, RECT card, const Analytics *a, COLORREF accen
     cost_detail(cost_tip, COUNT(cost_tip), &a->total);
 
     round_box(p, card, 12, surface, edge);
-    gradient(p, box(card.left + 1, card.top + 1, width - 2, card.bottom - card.top - 2),
-             11, RGB(25, 36, 53), surface);
-    label(p, box(left, top, half, 15), L"TOTAL TOKENS", 11, secondary, true, DT_LEFT);
+    label(p, box(left, top, half, 15), L"Total tokens", 12, secondary, true, DT_LEFT);
     RECT total_box = box(left, top + 15, half, hero_height);
-    label(p, total_box, a->total.rows ? total : L"—", short_card ? 27 : 32, white, true, DT_LEFT);
+    number_label(p, total_box, a->total.rows ? total : L"—", short_card ? 27 : 32, white, true, DT_LEFT);
     FORMAT(tip, a->total.rows ? L"%ls local tokens" : L"No local usage in this period", exact);
     add_target(p, total_box, ACT_NONE, tip);
 
-    label(p, box(right - half, top, half, 15), L"EST. API COST", 11, secondary, true, DT_RIGHT);
-    label(p, box(right - half, top + 15, half, hero_height), cost,
-          short_card ? 22 : 26, white, true, DT_RIGHT);
-    if (a->total.priced < a->total.rows)
-        label(p, box(right - half, hero_bottom - 1, half, 15),
-              a->total.priced ? L"Partial estimate" : L"Rates unavailable", 11, amber, true, DT_RIGHT);
+    label(p, box(right - half, top, half, 15),
+          a->total.rows && !a->total.priced ? L"API rates unavailable" :
+          a->total.priced < a->total.rows ? L"Est. API cost (partial)" : L"Est. API cost",
+          12, a->total.priced < a->total.rows ? amber : secondary, true, DT_RIGHT);
+    number_label(p, box(right - half, top + 15, half, hero_height), cost,
+                 short_card ? 22 : 26, white, true, DT_RIGHT);
     FORMAT(tip, L"%ls\nAPI-equivalent pricing. Subscription billing is separate.", cost_tip);
-    add_target(p, box(right - half, top, half, hero_bottom + 14 - top), ACT_NONE, tip);
+    add_target(p, box(right - half, top, half, hero_bottom - top), ACT_NONE, tip);
 
-    label(p, box(left, hero_bottom, half, 16), L"Daily tokens", 11, secondary, true, DT_LEFT);
-    RECT plot = {left + 42, hero_bottom + 25, right, card.bottom - 26};
-    if (plot.bottom - plot.top > 12 && plot.right - plot.left > 55)
-        draw_plot(p, plot, a, accent);
+    line(p, left, hero_bottom + 4, right, hero_bottom + 4, edge);
+    int row = hero_bottom + 10;
+    const wchar_t *caption = a->days == 1 ? L"Today by model" : L"Daily tokens";
+    if (a->days != 1 && *p->view->modelProvider)
+        caption = with_default(p->view->modelFilter, L"Unknown model");
+    label(p, box(left, row, right - left - (a->days == 1 ? 0 : 138), 24),
+          caption, 13, white, true, DT_LEFT);
+    if (a->days == 1) {
+        draw_today(p, (RECT){left, row + 25, right, card.bottom - 9}, a);
+        return;
+    }
+
+    draw_groups(p, box(right - 130, row, 130, 23));
+    int visible[CHART_SERIES], count = 0;
+    for (int i = 0; i < a->series_count; ++i)
+        if (token_magnitude(a->series[i].tokens) > 0)
+            visible[count++] = i;
+    int columns = smaller(count, p->view->groupModels ? 3 : COUNT(p->snapshot->providers));
+    int legend_height = count ? (count + columns - 1) / columns * 19 : 0;
+    RECT plot = {left + 43, row + 33, right, card.bottom - 27 - legend_height};
+    if (plot.bottom - plot.top > 12 && plot.right - plot.left > 55) {
+        draw_plot(p, plot, a);
+        if (count)
+            draw_legend(p, box(left, plot.bottom + 23, right - left, legend_height),
+                        a, visible, count, columns);
+    }
 }
 
 static void draw_summary(Painter *p, RECT card, const Totals *total)
@@ -1075,11 +1398,68 @@ static void draw_summary(Painter *p, RECT card, const Totals *total)
         compact_number(amount, COUNT(amount), token_magnitude(total->tokens[i]));
         exact_number(exact, COUNT(exact), total->tokens[i]);
         label(p, box(x + pad, card.top + 4, w - 2 * pad, 15), labels[i], 11, muted, false, DT_LEFT);
-        label(p, box(x + pad, card.top + 20, w - 2 * pad, height - 23),
-              total->rows ? amount : L"—", 15, white, true, DT_LEFT);
+        number_label(p, box(x + pad, card.top + 20, w - 2 * pad, height - 23),
+                     total->rows ? amount : L"—", 15, white, true, DT_LEFT);
         FORMAT(tip, total->rows ? L"%ls · %ls tokens" : L"%ls · No local data", labels[i], exact);
         add_target(p, box(x, card.top, w, height), ACT_NONE, tip);
     }
+}
+
+static void draw_donut(Painter *p, RECT area, const Analytics *a)
+{
+    int size = smaller(134, smaller(area.right - area.left - 12, area.bottom - area.top - 4));
+    if (size < 20)
+        return;
+    int x = (area.left + area.right - size) / 2, y = (area.top + area.bottom - size) / 2;
+    double total = token_magnitude(a->mix);
+    dot(p, x, y, size, grid);
+    int leading = smaller(a->model_count, LEADING_MODELS);
+    if (total > 0) {
+        const double circle = 6.283185307179586;
+        double radius = px(p, size) / 2.0;
+        int cx = px(p, x) + (int)radius, cy = px(p, y) + (int)radius;
+        HGDIOBJ pen = SelectObject(p->dc, GetStockObject(NULL_PEN));
+        HGDIOBJ brush = SelectObject(p->dc, GetStockObject(DC_BRUSH));
+        double cumulative = 0;
+        int slices = leading + (a->model_count > leading);
+        for (int i = 0; i < slices; ++i) {
+            double tokens = i < leading ? token_magnitude(token_count(&a->models[i].total)) : total - cumulative;
+            if (tokens <= 0)
+                continue;
+            double start = cumulative / total * circle;
+            cumulative = fmin(total, cumulative + tokens);
+            double end = cumulative / total * circle;
+            int segments = clamp((int)ceil((end - start) * 18), 1, 114);
+            POINT points[116] = {{cx, cy}};
+            for (int j = 0; j <= segments; ++j) {
+                double angle = start + (end - start) * j / segments;
+                points[j + 1] = (POINT){cx + (int)round(radius * sin(angle)),
+                                        cy - (int)round(radius * cos(angle))};
+            }
+            COLORREF color = model_color(i);
+            if (a->selected >= 0 && smaller(a->selected, LEADING_MODELS) != i)
+                color = blend(surface, color, 48);
+            SetDCBrushColor(p->dc, color);
+            Polygon(p->dc, points, segments + 2);
+        }
+        SelectObject(p->dc, brush);
+        SelectObject(p->dc, pen);
+    }
+    int ring = larger(5, size / 8);
+    dot(p, x + ring, y + ring, size - 2 * ring, surface);
+    if (size >= 65) {
+        wchar_t count[32];
+        FORMAT(count, L"%d", a->model_count);
+        number_label(p, box(x + ring, y + size / 2 - 19, size - 2 * ring, 23),
+                     count, 20, white, true, DT_CENTER);
+        label(p, box(x + ring, y + size / 2 + 3, size - 2 * ring, 15),
+              a->model_count == 1 ? L"model" : L"models", 11, muted, false, DT_CENTER);
+    }
+    wchar_t exact[48], tip[180];
+    exact_number(exact, COUNT(exact), a->mix);
+    FORMAT(tip, L"Model mix\n%ls tokens across %d models%ls", exact, a->model_count,
+           a->model_count > LEADING_MODELS ? L"\nGray combines models outside the top five" : L"");
+    add_target(p, box(x, y, size, size), ACT_NONE, tip);
 }
 
 static void draw_models(Painter *p, RECT card, const Analytics *a)
@@ -1087,19 +1467,42 @@ static void draw_models(Painter *p, RECT card, const Analytics *a)
     int width = card.right - card.left;
     int pad = width < 405 ? 11 : 15;
     int left = card.left + pad, right = card.right - pad;
-    int row_height = 33;
     p->layout->modelMax = 0;
     round_box(p, card, 10, surface, edge);
-    label(p, box(left, card.top + 6, 80, 22), L"Models", 14, white, true, DT_LEFT);
+    label(p, box(left, card.top + 5, 104, 24), L"Model mix", 14, white, true, DT_LEFT);
+    if (*p->view->modelProvider) {
+        RECT clear = box(left + 89, card.top + 6, 104, 21);
+        wchar_t tip[200];
+        FORMAT(tip, L"Clear model filter · %ls", with_default(p->view->modelFilter, L"Unknown model"));
+        int target = add_target(p, clear, ACT_CLEAR_MODEL, tip);
+        COLORREF color = hovered(p, target) ? raised : blend(surface, primary, 15);
+        round_box(p, clear, 5, color, color);
+        label(p, clear, L"Clear model filter", 11, primary, true, DT_CENTER);
+        if (focused(p, target))
+            focus_ring(p, clear);
+    }
     if (a->model_count == 0) {
-        label(p, box(left, card.top + 30, width - 2 * pad, 22),
-              a->ready ? L"Models appear when local usage is available" : L"Model rankings unavailable",
+        label(p, box(left, card.top + 31, width - 2 * pad, 19),
+              a->ready ? L"No models recorded in this period" : L"Model rankings unavailable",
               12, muted, false, DT_LEFT);
         p->view->modelScroll = 0;
         return;
     }
+    bool short_list = card.bottom - card.top < 112;
+    int row_height = short_list ? 22 : 35;
+    int split = short_list ? 0 : clamp(width / 4, 82, 164);
+    draw_donut(p, (RECT){left - 3, card.top + 32, left + (split ? split : 44), card.bottom - 4}, a);
+    left += split ? split : 50;
+    if (split)
+        line(p, left - 1, card.top + 36, left - 1, card.bottom - 12, edge);
+    left += 10;
     int total = a->model_count * row_height;
-    RECT area = {card.left + 1, card.top + 32, card.right - 5, card.bottom - 5};
+    RECT area = {left - 5, card.top + 32, card.right - 5, card.bottom - 5};
+    if (short_list) {
+        int rows = (area.bottom - area.top) / row_height;
+        if (rows > 0)
+            area.bottom = area.top + rows * row_height;
+    }
     RECT clip = physical(p, area), previous = p->clip;
     if (!IntersectRect(&p->layout->modelArea, &clip, &p->clip)) {
         p->view->modelScroll = 0;
@@ -1107,15 +1510,18 @@ static void draw_models(Painter *p, RECT card, const Analytics *a)
     }
     int maximum = larger(0, total - (area.bottom - area.top));
     p->layout->modelMax = maximum;
+    p->layout->modelRowHeight = row_height;
     p->view->modelScroll = clamp(p->view->modelScroll, 0, maximum);
     if (maximum > 0)
         right -= 5;
-    int cost_width = width < 405 ? 68 : 84;
-    int tokens_width = width < 405 ? 52 : 70;
+    int list_width = right - left;
+    int cost_width = list_width < 275 ? 56 : 82;
+    int tokens_width = list_width < 275 ? 48 : 65;
     int tokens_right = right - cost_width - 10;
     int name_width = tokens_right - tokens_width - left - 19;
     label(p, box(tokens_right - tokens_width, card.top + 6, tokens_width, 22), L"Tokens", 11, muted, false, DT_RIGHT);
-    label(p, box(right - cost_width, card.top + 6, cost_width, 22), L"Est. API cost", 11, muted, false, DT_RIGHT);
+    label(p, box(right - cost_width, card.top + 6, cost_width, 22),
+          list_width < 275 ? L"Est. cost" : L"Est. API cost", 11, muted, false, DT_RIGHT);
     line(p, left, area.top, right, area.top, edge);
 
     int saved = SaveDC(p->dc);
@@ -1132,21 +1538,25 @@ static void draw_models(Painter *p, RECT card, const Analytics *a)
         int kind = provider_kind(provider);
         const wchar_t *name = model_name(model->usage), *source = provider_name(provider, kind);
         RECT row = {left - 4, y + 1, right + 4, y + row_height};
-        wchar_t tokens[36], exact[48], cost[40], cost_tip[170], tip[480];
+        wchar_t tokens[36], cost[40];
         compact_number(tokens, COUNT(tokens), token_magnitude(token_count(&model->total)));
-        exact_number(exact, COUNT(exact), token_count(&model->total));
         cost_text(cost, COUNT(cost), &model->total, true);
-        cost_detail(cost_tip, COUNT(cost_tip), &model->total);
-        FORMAT(tip, L"%ls · %ls\n%ls tokens\n%ls", name, source, exact, cost_tip);
-        int target = add_target(p, row, ACT_NONE, tip);
-        if (hovered(p, target))
-            round_box(p, row, 5, raised, raised);
-        dot(p, left, y + 8, 6, provider_color(kind));
-        label(p, box(left + 13, y + 2, name_width, 16), name, 12, white, true, DT_LEFT);
-        label(p, box(left + 13, y + 17, name_width, 14), source, 11, muted, false, DT_LEFT);
-        label(p, box(tokens_right - tokens_width, y, tokens_width, row_height), tokens, 12, white, true, DT_RIGHT);
-        label(p, box(right - cost_width, y, cost_width, row_height), cost, 12,
-              model->total.priced < model->total.rows ? amber : secondary, false, DT_RIGHT);
+        int target = model_target(p, row, a, i);
+        if (hovered(p, target) || a->selected == i) {
+            COLORREF color = a->selected == i ? blend(surface, primary, 15) : raised;
+            round_box(p, row, 5, color, color);
+        }
+        dot(p, left, y + (short_list ? 7 : 8), 8, model_color(i));
+        label(p, box(left + 13, y + (short_list ? 0 : 2), name_width, short_list ? row_height : 16),
+              name, 12, white, true, DT_LEFT);
+        if (!short_list)
+            label(p, box(left + 13, y + 17, name_width, 14), source, 11, muted, false, DT_LEFT);
+        number_label(p, box(tokens_right - tokens_width, y, tokens_width, row_height),
+                     tokens, 12, white, true, DT_RIGHT);
+        number_label(p, box(right - cost_width, y, cost_width, row_height), cost, 12,
+                     model->total.priced < model->total.rows ? amber : secondary, false, DT_RIGHT);
+        if (focused(p, target))
+            focus_ring(p, row);
         if (i + 1 < a->model_count)
             line(p, left, y + row_height, right, y + row_height, grid);
     }
@@ -1234,9 +1644,9 @@ static void draw_overview(Painter *p, int width, int height)
           quota_width < 245 ? 14 : 17, white, true, DT_LEFT);
     int target = add_target(p, all, ACT_ALL, L"Show analytics for all enabled providers");
     bool selected = p->view->filter == -1;
-    COLORREF all_color = selected ? blend(surface, mint, 16) : hovered(p, target) ? raised : surface;
+    COLORREF all_color = selected ? blend(surface, primary, 16) : hovered(p, target) ? raised : surface;
     round_box(p, all, 6, all_color, selected ? all_color : edge);
-    label(p, all, L"All providers", 11, selected ? mint : secondary, true, DT_CENTER);
+    label(p, all, L"All providers", 11, selected ? primary : secondary, true, DT_CENTER);
     if (focused(p, target))
         focus_ring(p, all);
 
@@ -1260,14 +1670,19 @@ static void draw_overview(Painter *p, int width, int height)
         if (quota_only) {
             draw_quota_only(p, region);
         } else {
-            int chart_height = clamp(body * 49 / 100, 144, 265);
-            int summary_height = body < 360 ? 45 : 52;
-            int summary_top = top + chart_height + 9;
-            int models_top = summary_top + summary_height + 9;
-            draw_chart(p, box(analytics_left, top, right - analytics_left, chart_height),
-                       &a, provider_color(kind));
+            int summary_height = body < 360 ? 42 : 49;
+            int gap_height = body < 360 ? 7 : 9;
+            int chart_height = clamp(body * 49 / 100, 186, 278);
+            if (a.days == 1) {
+                int rows = *p->view->modelProvider ? 1 : smaller(LEADING_MODELS, a.model_count);
+                chart_height = smaller(chart_height, 122 + larger(1, rows) * 23);
+            }
+            chart_height = smaller(chart_height, larger(127, body - summary_height - gap_height * 2 - 61));
+            int summary_top = top + chart_height + gap_height;
+            int models_top = summary_top + summary_height + gap_height;
+            draw_chart(p, box(analytics_left, top, right - analytics_left, chart_height), &a);
             draw_summary(p, box(analytics_left, summary_top, right - analytics_left, summary_height), &a.total);
-            if (bottom - models_top >= 55)
+            if (bottom - models_top >= 52)
                 draw_models(p, (RECT){analytics_left, models_top, right, bottom}, &a);
             else
                 p->view->modelScroll = 0;
@@ -1282,7 +1697,7 @@ static void draw_overview(Painter *p, int width, int height)
 void draw_dashboard(HDC dc, int width, int height, int dpi, const Snapshot *s,
                     View *v, Layout *layout)
 {
-    layout->count = layout->quotaMax = layout->modelMax = 0;
+    layout->count = layout->quotaMax = layout->modelMax = layout->modelRowHeight = 0;
     SetRectEmpty(&layout->quotaArea);
     SetRectEmpty(&layout->modelArea);
     if (width <= 0 || height <= 0)

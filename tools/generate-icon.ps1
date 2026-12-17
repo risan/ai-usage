@@ -128,11 +128,11 @@ try {
     $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
     $graphics.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
 
-    $backgroundPath = New-RoundedPath 34 34 956 956 220
+    $backgroundPath = New-RoundedPath 34 34 956 956 200
     $backgroundBrush = [System.Drawing.Drawing2D.LinearGradientBrush]::new(
         [System.Drawing.RectangleF]::new(34, 34, 956, 956),
-        [System.Drawing.Color]::FromArgb(255, 12, 21, 43),
-        [System.Drawing.Color]::FromArgb(255, 21, 43, 72),
+        [System.Drawing.Color]::FromArgb(255, 36, 39, 54),
+        [System.Drawing.Color]::FromArgb(255, 16, 17, 22),
         135.0
     )
     try {
@@ -144,7 +144,7 @@ try {
     }
 
     $barX = @(250, 440, 630)
-    $barHeights = @(286, 450, 614)
+    $barHeights = @(238, 394, 550)
     $barWidth = 132
     $baseline = 748
     for ($index = 0; $index -lt $barX.Length; $index++) {
@@ -154,8 +154,8 @@ try {
         $barPath = New-RoundedPath $x $y $barWidth $height 47
         $barBrush = [System.Drawing.Drawing2D.LinearGradientBrush]::new(
             [System.Drawing.RectangleF]::new($x, $y, $barWidth, $height),
-            [System.Drawing.Color]::FromArgb(255, 84, 238, 202),
-            [System.Drawing.Color]::FromArgb(255, 89, 204, 225),
+            [System.Drawing.Color]::FromArgb(255, 186, 194, 255),
+            [System.Drawing.Color]::FromArgb(255, 166, 175, 255),
             90.0
         )
         try {

@@ -25,9 +25,14 @@ function New-SmokeProject {
     $nativeDirectory = Join-Path $Path 'native'
     New-Item -ItemType Directory -Path $nativeDirectory -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $projectRoot 'native\app.rc') -Destination $nativeDirectory
-    foreach ($file in @('worker.c', 'worker.h')) {
-        Copy-Item -LiteralPath (Join-Path $projectRoot "native\$file") -Destination $nativeDirectory
-    }
+    Copy-Item -LiteralPath (Join-Path $projectRoot 'native\worker.h') -Destination $nativeDirectory
+    Copy-Item -LiteralPath (Join-Path $projectRoot 'native\worker.c') -Destination (Join-Path $nativeDirectory 'worker.inc')
+    @'
+#include <windows.h>
+BOOL deny_desktop;
+#define CreateDesktopW(...) (deny_desktop ? NULL : CreateDesktopW(__VA_ARGS__))
+#include "worker.inc"
+'@ | Set-Content -LiteralPath (Join-Path $nativeDirectory 'worker.c') -Encoding Ascii
 
     @'
 #include <stdio.h>
@@ -35,6 +40,7 @@ function New-SmokeProject {
 #include "worker.h"
 
 BOOL dump_worker_resource(HINSTANCE instance);
+extern BOOL deny_desktop;
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, int show_command)
 {
@@ -67,6 +73,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
                     "16 = probe streams, 17 = probe timeout)\n", modes[i], result);
             return 5;
         }
+    }
+    deny_desktop = TRUE;
+    if (run_worker(L"--collect", NULL) != WORKER_LAUNCH_FAILED ||
+        run_worker(L"--diagnose", NULL) != WORKER_LAUNCH_FAILED) {
+        fprintf(stderr, "Background worker launched without desktop isolation.\n");
+        return 5;
     }
     return 0;
 }

@@ -486,13 +486,16 @@ int run_worker(const wchar_t *args, HWND owner)
     PROCESS_INFORMATION process;
     BOOL started = FALSE;
     if (count >= 0 && environment && (settings || job) && (!redirect || redirect_streams(&startup))) {
-        if (background_read(args)) {
+        const BOOL isolate = background_read(args);
+        if (isolate)
             prepare_worker_desktop(&desktop);
-            if (desktop.handle)
-                startup.info.StartupInfo.lpDesktop = desktop.name;
+        /* SW_HIDE only covers the worker. Never let provider descendants
+           fall back to the interactive desktop if isolation fails. */
+        if (!isolate || desktop.handle) {
+            startup.info.StartupInfo.lpDesktop = isolate ? desktop.name : NULL;
+            started = CreateProcessW(stage.executable, command, NULL, NULL, redirect,
+                                     flags, environment, NULL, &startup.info.StartupInfo, &process);
         }
-        started = CreateProcessW(stage.executable, command, NULL, NULL, redirect,
-                                 flags, environment, NULL, &startup.info.StartupInfo, &process);
     }
     close_startup(&startup);
     if (environment)

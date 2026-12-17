@@ -32,6 +32,11 @@ typedef struct ChildStartup {
     BOOL attributes_initialized;
 } ChildStartup;
 
+typedef struct WorkerDesktop {
+    wchar_t name[40];
+    HDESK handle;
+} WorkerDesktop;
+
 static const wchar_t host_variable[] = L"AIUSAGE_HOST_PATH";
 
 static BOOL view_arguments(const wchar_t *args)
@@ -59,6 +64,11 @@ static BOOL view_arguments(const wchar_t *args)
     return *args == L'\0';
 }
 
+static BOOL background_read(const wchar_t *args)
+{
+    return wcscmp(args, L"--diagnose") == 0 || wcscmp(args, L"--collect") == 0;
+}
+
 static DWORD worker_timeout(const wchar_t *args)
 {
     if (wcscmp(args, L"--settings") == 0)
@@ -66,7 +76,7 @@ static DWORD worker_timeout(const wchar_t *args)
     if (wcscmp(args, L"--claude-status") == 0 ||
         (wcsncmp(args, L"--view ", 7) == 0 && view_arguments(args + 6)))
         return 15000;
-    if (wcscmp(args, L"--diagnose") == 0 || wcscmp(args, L"--collect") == 0)
+    if (background_read(args))
         return 240000; /* WSL history can take up to three minutes. */
     return 0;
 }
@@ -413,6 +423,28 @@ static HANDLE worker_job(void)
     return job;
 }
 
+static DWORD WINAPI create_worker_desktop(void *context)
+{
+    WorkerDesktop *desktop = context;
+    static LONG sequence;
+    if (swprintf(desktop->name, COUNT_OF(desktop->name), L"AU-%lx-%llx-%lx",
+                 (unsigned long)GetCurrentProcessId(), (unsigned long long)GetTickCount64(),
+                 (unsigned long)InterlockedIncrement(&sequence)) >= 0)
+        desktop->handle = CreateDesktopW(desktop->name, NULL, NULL, 0, DESKTOP_CREATEWINDOW, NULL);
+    return 0;
+}
+
+static void prepare_worker_desktop(WorkerDesktop *desktop)
+{
+    /* CreateDesktop can associate the calling thread with the new desktop.
+       Let that thread exit before launching the worker by desktop name. */
+    HANDLE thread = CreateThread(NULL, 0, create_worker_desktop, desktop, 0, NULL);
+    if (thread) {
+        WaitForSingleObject(thread, INFINITE);
+        CloseHandle(thread);
+    }
+}
+
 int run_worker(const wchar_t *args, HWND owner)
 {
     enum { ARGS_CAPACITY = 80 };
@@ -450,11 +482,18 @@ int run_worker(const wchar_t *args, HWND owner)
     if (redirect)
         flags |= EXTENDED_STARTUPINFO_PRESENT;
 
+    WorkerDesktop desktop = {0};
     PROCESS_INFORMATION process;
-    BOOL started = count >= 0 && environment && (settings || job) &&
-                   (!redirect || redirect_streams(&startup)) &&
-                   CreateProcessW(stage.executable, command, NULL, NULL, redirect,
-                                  flags, environment, NULL, &startup.info.StartupInfo, &process);
+    BOOL started = FALSE;
+    if (count >= 0 && environment && (settings || job) && (!redirect || redirect_streams(&startup))) {
+        if (background_read(args)) {
+            prepare_worker_desktop(&desktop);
+            if (desktop.handle)
+                startup.info.StartupInfo.lpDesktop = desktop.name;
+        }
+        started = CreateProcessW(stage.executable, command, NULL, NULL, redirect,
+                                 flags, environment, NULL, &startup.info.StartupInfo, &process);
+    }
     close_startup(&startup);
     if (environment)
         HeapFree(GetProcessHeap(), 0, environment);
@@ -482,5 +521,7 @@ int run_worker(const wchar_t *args, HWND owner)
             WaitForSingleObject(process.hProcess, 5000);
         CloseHandle(process.hProcess);
     }
+    if (desktop.handle)
+        CloseDesktop(desktop.handle);
     return result;
 }

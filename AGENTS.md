@@ -1,0 +1,6 @@
+# Maintainer notes
+
+- Keep the resident Win32 tray and dashboard below 20 MiB in both working set and private bytes. The embedded .NET worker is short-lived and has a separate memory profile. The shipped dashboard renders in `native/draw.c` from an atomically published `dashboard.tsv`. Use `tests/native-check.ps1` for its rendering and memory checks. `tests/Smoke.ps1` exercises the legacy managed UI.
+- A provider subprocess can briefly show a window during refresh even when the worker is hidden. Keep collection and diagnostics on a noninteractive desktop inherited by descendants. Preserve the interactive Settings window and the status-line hooks' redirected input and output. The build smoke test checks desktop inheritance through a grandchild.
+- Connection toggles must preserve custom status lines and leave a backup when replacing an existing settings file. Installed hooks use the launcher's exact path, so in-place upgrades must keep that path working.
+- Live quotas come from provider tools. History deduplicates within each local scan and can count copied records twice if both Windows and WSL scan them. Leave unsupported API rates unpriced. Antigravity cost deltas require consecutive priced samples.

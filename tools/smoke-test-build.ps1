@@ -50,7 +50,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
 
     wchar_t directory[MAX_PATH];
     DWORD length = GetCurrentDirectoryW(MAX_PATH, directory);
-    if (!length || length >= MAX_PATH || !SetEnvironmentVariableW(L"LOCALAPPDATA", directory)) {
+    wchar_t desktop[MAX_PATH];
+    if (!length || length >= MAX_PATH || !SetEnvironmentVariableW(L"LOCALAPPDATA", directory) ||
+        !GetUserObjectInformationW(GetThreadDesktop(GetCurrentThreadId()), UOI_NAME,
+                                   desktop, sizeof(desktop), NULL) ||
+        !SetEnvironmentVariableW(L"AIUSAGE_SMOKE_HOST_DESKTOP", desktop)) {
         return 4;
     }
 
@@ -58,8 +62,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); ++i) {
         int result = run_worker(modes[i], NULL);
         if (result != 0) {
-            fprintf(stderr, "%ls returned %d (10 = startup flags, 11 = redirected input, 12 = missing mode)\n",
-                    modes[i], result);
+            fprintf(stderr, "%ls returned %d (10 = startup flags, 11 = redirected input, 12 = missing mode, "
+                    "13 = worker desktop, 14 = child desktop, 15 = grandchild desktop, "
+                    "16 = probe streams, 17 = probe timeout)\n", modes[i], result);
             return 5;
         }
     }
@@ -95,7 +100,10 @@ BOOL dump_worker_resource(HINSTANCE instance)
 
     @'
 using System;
+using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 
 internal static class StubEntryPoint
 {
@@ -112,10 +120,82 @@ internal static class StubEntryPoint
     [DllImport("kernel32.dll", ExactSpelling = true)]
     private static extern void GetStartupInfoW(out StartupInfo startup);
 
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetThreadDesktop(uint threadId);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern bool GetUserObjectInformationW(IntPtr handle, int index, StringBuilder name,
+                                                         uint length, out uint required);
+
+    private const string HostDesktopVariable = "AIUSAGE_SMOKE_HOST_DESKTOP";
+    private const string WorkerDesktopVariable = "AIUSAGE_SMOKE_WORKER_DESKTOP";
+
+    private static string DesktopName()
+    {
+        const int UOI_NAME = 2;
+        var name = new StringBuilder(260);
+        uint required;
+        return GetUserObjectInformationW(GetThreadDesktop(GetCurrentThreadId()), UOI_NAME, name,
+                                         (uint)(name.Capacity * sizeof(char)), out required)
+            ? name.ToString() : null;
+    }
+
+    private static int RunProbe(string mode, string desktop)
+    {
+        var start = new ProcessStartInfo(Path.GetFullPath("DesktopProbe.exe"), mode) {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        start.EnvironmentVariables[WorkerDesktopVariable] = desktop;
+        using (var process = Process.Start(start)) {
+            process.StandardInput.WriteLine("probe stdin");
+            process.StandardInput.Close();
+            // Both streams carry only one short line, so their pipes cannot fill.
+            int timeout = mode == "--probe-child" ? 15000 : 10000;
+            if (!process.WaitForExit(timeout)) {
+                process.Kill();
+                return 17;
+            }
+            if (process.ExitCode != 0) return process.ExitCode;
+            return process.StandardOutput.ReadLine() == "probe stdout" &&
+                   process.StandardError.ReadLine() == "probe stderr" ? 0 : 16;
+        }
+    }
+
+    private static int CheckProbe(bool grandchild, string desktop)
+    {
+        string workerDesktop = Environment.GetEnvironmentVariable(WorkerDesktopVariable);
+        if (String.IsNullOrEmpty(desktop) || !String.Equals(desktop, workerDesktop, StringComparison.OrdinalIgnoreCase)) {
+            return grandchild ? 15 : 14;
+        }
+        if (Console.ReadLine() != "probe stdin") return 16;
+        Console.WriteLine("probe stdout");
+        Console.Error.WriteLine("probe stderr");
+        return grandchild ? 0 : RunProbe("--probe-grandchild", desktop);
+    }
+
     [STAThread]
     private static int Main(string[] args)
     {
         if (args.Length == 0) return 12;
+
+        string desktop = DesktopName();
+        if (args[0] == "--probe-child" || args[0] == "--probe-grandchild") {
+            return CheckProbe(args[0] == "--probe-grandchild", desktop);
+        }
+
+        string hostDesktop = Environment.GetEnvironmentVariable(HostDesktopVariable);
+        bool isolated = args[0] == "--collect" || args[0] == "--diagnose";
+        bool onHostDesktop = String.Equals(desktop, hostDesktop, StringComparison.OrdinalIgnoreCase);
+        if (String.IsNullOrEmpty(hostDesktop) || String.IsNullOrEmpty(desktop) || isolated == onHostDesktop) {
+            return 13;
+        }
 
         const uint STARTF_USESHOWWINDOW = 0x1, STARTF_FORCEOFFFEEDBACK = 0x80, STARTF_USESTDHANDLES = 0x100;
         const ushort SW_HIDE = 0, SW_SHOWNORMAL = 1;
@@ -136,7 +216,7 @@ internal static class StubEntryPoint
             Console.WriteLine("worker stdout");
             Console.Error.WriteLine("worker stderr");
         }
-        return 0;
+        return isolated ? RunProbe("--probe-child", desktop) : 0;
     }
 }
 '@ | Set-Content -LiteralPath (Join-Path $Path 'Stub.cs') -Encoding UTF8
@@ -158,6 +238,14 @@ function Invoke-SmokeBuild {
     )
 
     & (Join-Path $Path 'build.ps1') -ProjectRoot $Path -ZigPath $ZigPath
+
+    # Compile the same stub as a console executable to exercise provider-style launches.
+    $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+    $probe = Join-Path $Path 'DesktopProbe.exe'
+    & $compiler -nologo -target:exe -platform:x64 "-out:$probe" (Join-Path $Path 'Stub.cs')
+    if ($LASTEXITCODE -ne 0) {
+        throw "Desktop probe compilation failed with exit code $LASTEXITCODE."
+    }
 
     $outputDirectory = Join-Path $Path 'bin'
     $executable = Join-Path $outputDirectory 'AiUsage.exe'
@@ -186,7 +274,7 @@ function Invoke-SmokeBuild {
         -Wait -PassThru
     if ($process.ExitCode -ne 0) {
         $details = Get-Content -LiteralPath $stderrPath -Raw
-        throw "Native smoke host exited with code $($process.ExitCode) (1 = icon, 2 = manifest, 3 = worker resource, 4 = test directory, 5 = worker launch). $details"
+        throw "Native smoke host exited with code $($process.ExitCode) (1 = icon, 2 = manifest, 3 = worker resource, 4 = test environment, 5 = worker launch). $details"
     }
     if ([IO.File]::ReadAllText($stdoutPath).TrimEnd() -cne 'worker stdout' -or
         [IO.File]::ReadAllText($stderrPath).TrimEnd() -cne 'worker stderr') {
@@ -235,7 +323,7 @@ try {
     New-SmokeProject -Path $withWslRoot -IncludeWslHistory $true
     Invoke-SmokeBuild -Path $withWslRoot -ExpectWslResource $true
 
-    Write-Output 'Build smoke test passed (native GUI, Win32 resources, optional WSL worker payload, and worker launch with redirected streams).'
+    Write-Output 'Build smoke test passed (native GUI, Win32 resources, optional WSL worker payload, desktop isolation, and redirected streams).'
 }
 finally {
     if (Test-Path -LiteralPath $temporaryRoot) {

@@ -1,77 +1,67 @@
 # AiUsage
 
-AiUsage tracks AI subscription quotas and local usage from a portable Windows tray app.
+AiUsage is a portable Windows tray app for checking AI subscription limits, API balances, and recent token usage in one dashboard.
 
-## Download and install
+**[Download AiUsage.exe](https://github.com/risan/ai-usage/releases/latest/download/AiUsage.exe)** · [Website](https://aiusage.risanb.com) · [Latest release](https://github.com/risan/ai-usage/releases/latest)
 
 Requires x64 Windows and .NET Framework 4.8 or later.
 
-1. [Download AiUsage.exe](https://github.com/risan/ai-usage/releases/latest/download/AiUsage.exe) from the latest GitHub release. Sign in to GitHub with access to the private repository to view the [release page](https://github.com/risan/ai-usage/releases/latest) and download its assets.
-2. Download `SHA256SUMS.txt` from the same release. In PowerShell, run `Get-FileHash -LiteralPath .\AiUsage.exe -Algorithm SHA256` from the download folder. Check that the hash matches the `AiUsage.exe` entry in `SHA256SUMS.txt` before running the file.
-3. Move `AiUsage.exe` to a permanent folder, such as `%LOCALAPPDATA%\Programs\AiUsage`, and double-click it.
+![AiUsage dashboard showing quota cards, a daily token chart, and usage by model](site/public/dashboard.png)
 
-To update, download and verify the new executable, right-click the AiUsage tray icon and choose **Exit**, then replace `AiUsage.exe` at the same path and launch it again. The Claude and Antigravity status-line hooks refer to that path.
+*Dashboard with sample data.*
 
-From WSL, open the Windows folder containing `AiUsage.exe` and run:
+## Get started
+
+1. Download `AiUsage.exe` and [`SHA256SUMS.txt`](https://github.com/risan/ai-usage/releases/latest/download/SHA256SUMS.txt) from the same release. The executable is unsigned. In PowerShell, run the command below from your download folder and compare the hash with the `AiUsage.exe` entry before opening the file.
+
+   ```powershell
+   Get-FileHash -LiteralPath .\AiUsage.exe -Algorithm SHA256
+   ```
+
+2. Move the verified executable to a folder where you want to keep it, then double-click it.
+
+The dashboard refreshes on launch. Use **Refresh now** to check again or open **Settings** to change the refresh interval and choose which providers to show. Closing the dashboard hides it to the tray. Double-click the tray icon to reopen it.
+
+To update, verify the new download, choose **Exit** from the tray menu, replace `AiUsage.exe` at the same path, then relaunch it. The optional Claude and Antigravity status-line hooks use that path.
+
+To launch from WSL, run this command in the Windows folder containing the executable.
 
 ```bash
 ./AiUsage.exe >/dev/null 2>&1 &
 ```
 
-The dashboard starts a refresh automatically. Use **Refresh now** to refresh on demand. Closing the dashboard hides it in the notification area. Double-click the tray icon to reopen it. Launching the executable again focuses the existing instance.
+## Connect your providers
 
-## Quotas and local usage
+| Provider | Setup |
+| --- | --- |
+| Claude | AiUsage prefers OMP in your running default Ubuntu WSL distribution. For the Windows fallback, choose **Enable Windows feed** in **Settings → Connections**, then use Claude Code on Windows to generate the first snapshot. |
+| Codex | AiUsage prefers OMP in your running default Ubuntu WSL distribution. The fallback uses the Codex App Server from your signed-in Windows Codex CLI. |
+| Google Antigravity | Sign in to the Windows `agy` CLI (1.5.22 or later) for live quotas. To collect token history from then on, choose **Enable token capture** in **Settings → Connections**. |
+| DeepSeek | Save an API key in **Settings → Connections** for balance checks, or set `DEEPSEEK_API_KEY` in the Windows environment before launching AiUsage. Local OpenCode records can supply DeepSeek token history. |
 
-- **Claude and Codex quotas** prefer `omp usage` from the existing OMP installation in an already running WSL distribution. A single OMP read can return Claude Fable limits and expiry plus Codex quota, reset, and credit details. If OMP is unavailable, Codex falls back to the Windows Codex App Server and Claude can use its optional Windows status-line feed.
-- **Google Antigravity quota** comes from the signed-in Windows `agy` CLI. Live quota and reset data remain available whether conversation tracking is enabled or not.
-- **Google Antigravity conversation tracking** is an opt-in, Windows-only setting in **Settings > Connections**. It installs AiUsage as an Antigravity status-line command, keeps the default status line stacked with `stack_with_default` set to `true`, and uses the built-in `--agy-status` command. See the [Google Antigravity CLI status-line documentation](https://antigravity.google/docs/cli/statusline/). AiUsage stores per-conversation input and output counter samples, timestamps, model names, and opaque hashed conversation IDs under `%LOCALAPPDATA%\AiUsage\agy\`. The first sample establishes a baseline. Later counter increases count as forward deltas, with no backfill for earlier usage. If a sample provides `cost.total_usd`, AiUsage records list-price deltas, including subagents, only between consecutive samples that provide the price. It does not estimate Antigravity cost from token counts.
-- **DeepSeek** shows API balance when you save a key in **Settings > Connections** or set `DEEPSEEK_API_KEY` in the Windows environment. The saved key is encrypted for the current Windows account. Balance requests use TLS 1.2. OpenCode's local database can also contribute DeepSeek token history.
+WSL integration is optional. AiUsage reads from the default Ubuntu distribution when it is already running. WSL history needs Python 3, with optional `libzstd` support for compressed Codex logs. Set `AIUSAGE_WSL=0` in the Windows environment and restart AiUsage to disable WSL reads.
 
-Analytics summarizes the last 30 local calendar days, with Today, 7 days, and 30 days views. It reads supported records from Claude Code, Codex, OMP, OpenCode, and optional Antigravity status-line samples on Windows and WSL. History scans local records independently of the live OMP quota read, so an unavailable quota command does not prevent history collection. Counts depend on the records each CLI provides, so some history can be missing or incomplete. AiUsage does not copy prompt text into its history index.
+## History and privacy
 
-Estimated costs use embedded API rates to show equivalent API spend. They exclude subscription charges and do not indicate provider invoices or subscription quota use. Unknown models and unverified prices remain unpriced. Antigravity's reported `cost.total_usd` is kept only when the status line supplies it.
+The dashboard shows local usage for today, the last 7 days, or the last 30 days. Coverage depends on the records your tools provide. Cost estimates use known API rates or, for Antigravity, the reported list price when available. These figures exclude subscription charges.
 
-WSL is optional. When available, the app checks whether WSL is already running and avoids starting a stopped distribution. WSL quota reads use your existing OMP installation. WSL history uses a short-lived Python 3 helper embedded in `AiUsage.exe` and needs only WSL Python's standard library. `libzstd` is optional and enables reading compressed Codex history. To disable WSL reads for an app process, run these commands in PowerShell from the folder containing `AiUsage.exe`:
+AiUsage has no account or server. History indexes stay on your device and omit prompt text. Live quota requests use your configured provider tools. If you connect DeepSeek, AiUsage sends the key to DeepSeek's balance endpoint and encrypts any saved copy for your Windows account.
 
-```powershell
-$env:AIUSAGE_WSL = '0'
-.\AiUsage.exe
-```
+- [Providers](Providers.md) covers quota sources, fallbacks, and the fields each provider reports.
+- [Connections](Connections.md) covers optional status-line hooks, settings backups, and API keys.
+- [Local usage history](History.md) covers what gets counted, where data is stored, and how cost estimates work.
 
-Restart an existing instance after changing the variable.
+<details>
+<summary>Build and test</summary>
 
-## Settings and controls
-
-Open **Settings** from the dashboard. Choose which providers to show, set automatic refresh (Manual, 5, 10, 15, 30, or 60 minutes), keep the dashboard on top, or add manual quota and credit notes. Dashboard buttons refresh, pin, switch to a compact widget, open settings, and hide to the tray.
-
-Use **Settings > Connections** to save or remove the optional DeepSeek key, enable the optional Windows Claude Code feed, or enable Windows-only Antigravity conversation tracking. The Claude feed and Antigravity status line update their respective CLI settings and keep a backup. See [Connections](Connections.md) for details and [Providers](Providers.md) for quota sources and reported fields.
-
-## Local data and privacy
-
-AiUsage stores settings, quota cache, `dashboard.tsv`, the Windows history index, and Antigravity samples under `%LOCALAPPDATA%\AiUsage\`. The index is `history-v1.json`. Antigravity tracking uses the `agy` subfolder and opaque hashed conversation IDs. The optional Claude status-line snapshot is `claude-status.json`. A saved DeepSeek key is DPAPI-encrypted for the current Windows account in `deepseek-key.dpapi`. Running `AiUsage.exe --diagnose` writes `diagnostics.txt` there.
-
-The WSL history helper keeps its index under `~/.cache/ai-usage/`. The app reads supported usage fields from local CLI history and keeps its indexes on the same machine. There is no AiUsage server or account. Live quota data comes from OMP or installed Windows CLIs. A DeepSeek key is sent to DeepSeek's official balance endpoint.
-
-## Build and checks for contributors
-
-The executable contains the native Win32 C tray and dashboard plus an embedded .NET Framework 4.8 worker. The native dashboard reads an atomic `dashboard.tsv` snapshot. The worker is staged under `%LOCALAPPDATA%\AiUsage\Worker`, starts when collection, refresh, provider CLI work, or Settings needs it, and exits when its task finishes. There is no persistent service. Refreshes, provider CLIs, and Settings can use more memory while active, depending on the work being done.
-
-From the repository root in Windows PowerShell, bootstrap Zig into the local `.tools` folder and build the executable:
+Bootstrap Zig and build `bin\AiUsage.exe` from the repository root in Windows PowerShell.
 
 ```powershell
 .\tools\bootstrap-zig.ps1
 .\build.ps1
 ```
 
-This produces `bin\AiUsage.exe` as the only file in `bin`. `build.ps1` embeds the worker and `tools\wsl_history.py`. For a worker-only build, run:
-
-```powershell
-.\build.ps1 -WorkerOnly
-```
-
-That command writes `.build\AiUsage.Worker.exe` without building the native dashboard.
-
-Run the build packaging, native renderer, Antigravity history, and status-line checks from Windows PowerShell:
+Use `.\build.ps1 -WorkerOnly` to build just the managed worker.
 
 ```powershell
 .\tools\smoke-test-build.ps1
@@ -80,12 +70,10 @@ Run the build packaging, native renderer, Antigravity history, and status-line c
 python .\tests\agy_status_test.py
 ```
 
-`tests\Smoke.ps1` is the managed/legacy UI-only harness. Run `.\tests\Smoke.ps1`; its `-Diagnose` option additionally reads configured local sources.
-
-Run the WSL history tests from inside the WSL distribution with:
+Run the WSL history tests inside WSL.
 
 ```bash
 python3 -m unittest discover -s tests -p 'test_wsl_history.py'
 ```
 
-The build packaging check uses local fixtures. The diagnostic pass reads configured local sources.
+</details>

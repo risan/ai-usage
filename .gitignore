@@ -2,3 +2,10 @@
 /bin/
 /.build/
 /.tools/
+
+# Local site tooling and credentials
+.cloudflare/
+.wrangler/
+.env*
+.dev.vars*
+node_modules/

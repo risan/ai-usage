@@ -92,6 +92,12 @@ static bool write_fixture(const wchar_t *path)
         && fprintf(file, "P\tdeepseek\tConnected\tAvailable balance\t%lld\t1\tSynthetic fixture\n",
                    (long long)now) > 0
         && fprintf(file, "M\tdeepseek\tBalance\t$12.72\t-\t-\n") > 0
+        && fprintf(file, "P\topenrouter\tOpenRouter credits\tThis API key only\t%lld\t1\t\n",
+                   (long long)now) > 0
+        && fprintf(file, "M\topenrouter\tCredits\t74.75 USD\t-\t-\n") > 0
+        && fprintf(file, "M\topenrouter\tMonthly key limit\t81.31 USD of 100.00 USD left\t81.31\t%lld\n",
+                   (long long)(now + 864000)) > 0
+        && fprintf(file, "M\topenrouter\tSpent today\t0.0042 USD\t-\t-\n") > 0
         && write_usage(file, "claude", 0, "claude-sonnet-4-5", 1011, 2022, 3033, 4044, 0.01234)
         && write_usage(file, "codex", 0, "gpt-5.1-codex", 1101, 2202, 3303, 4404, 0.05678)
         && write_usage(file, "google", 1, "gemini-3-pro", 1201, 2302, 3403, 4504, 0.06789)
@@ -296,17 +302,19 @@ int wmain(int argc, wchar_t **argv)
     snapshot = calloc(1, sizeof(*snapshot));
     REQUIRE(snapshot != NULL, "could not allocate Snapshot");
     REQUIRE(load_snapshot(fixture_path, snapshot), "load_snapshot rejected the generated TSV");
-    REQUIRE(snapshot->providerCount == 4, "provider record count does not match fixture");
+    REQUIRE(snapshot->providerCount == 5, "provider record count does not match fixture");
     REQUIRE(snapshot->rowCount == 135, "usage record count does not match fixture");
     REQUIRE(wcscmp(snapshot->providers[0].id, L"claude") == 0
             && wcscmp(snapshot->providers[1].id, L"codex") == 0
             && wcscmp(snapshot->providers[2].id, L"google") == 0
-            && wcscmp(snapshot->providers[3].id, L"deepseek") == 0,
+            && wcscmp(snapshot->providers[3].id, L"deepseek") == 0
+            && wcscmp(snapshot->providers[4].id, L"openrouter") == 0,
             "provider records were reordered or mapped incorrectly");
     REQUIRE(snapshot->providers[0].meterCount == 2
             && snapshot->providers[1].meterCount == 1
             && snapshot->providers[2].meterCount == 1
-            && snapshot->providers[3].meterCount == 1,
+            && snapshot->providers[3].meterCount == 1
+            && snapshot->providers[4].meterCount == 3,
             "quota records were assigned to the wrong provider");
     REQUIRE(snapshot->providers[0].meters[0].remaining == 75.5
             && snapshot->providers[0].meters[1].remaining == 61.25
@@ -320,7 +328,7 @@ int wmain(int argc, wchar_t **argv)
             && row_matches(snapshot, L"gpt-5-codex-mini", 1, 10, 1401, 2403, 3405, 4407, 0.08912)
             && row_matches(snapshot, L"claude-opus-4-5", 0, 35, 1501, 2503, 3505, 4507, 0.09123),
             "usage fields were zeroed, swapped, or mapped to the wrong provider/day");
-    fprintf(report, "fixture=providers:%d meters:5 usage_rows:%d\n",
+    fprintf(report, "fixture=providers:%d meters:8 usage_rows:%d\n",
             snapshot->providerCount, snapshot->rowCount);
 
     full_height = widget_height(snapshot);
@@ -369,7 +377,7 @@ int wmain(int argc, wchar_t **argv)
             legend_top = layout->targets[i].rect.top;
         REQUIRE(layout->targets[i].rect.top == legend_top, "provider legend wraps at production width");
     }
-    REQUIRE(legend_count == 4, "provider legend did not show all four active providers");
+    REQUIRE(legend_count == 4, "provider legend did not show the four providers with usage");
     REQUIRE(save_bmp(full_image_path, &full), "could not write the full dashboard BMP");
     View provider_hover = {.days = 7, .filter = -1, .hover = target_with_tip(layout, L"\nClaude · "), .focus = -1};
     REQUIRE(provider_hover.hover >= 0 && wcsstr(layout->targets[provider_hover.hover].tip, L"\nDeepSeek · "),
@@ -381,6 +389,55 @@ int wmain(int argc, wchar_t **argv)
     REQUIRE(!has_action(layout, ACT_GROUP_MODELS), "compact dashboard exposes hidden analytics");
     REQUIRE(save_bmp(compact_image_path, &compact), "could not write the compact dashboard BMP");
     fprintf(report, "image_full=%ls\nimage_compact=%ls\n", full_image_path, compact_image_path);
+
+    draw_case(&full, snapshot, layout, 7, 4, false);
+    REQUIRE(has_tip(layout, L"AiUsage does not collect its token history") && !has_action(layout, ACT_GROUP_MODELS),
+            "OpenRouter shows empty analytics");
+    REQUIRE(save_case(argv[1], L"dashboard-openrouter.bmp", &full), "could not write the OpenRouter BMP");
+
+    draw_case(&full, snapshot, layout, 7, -1, false);
+    REQUIRE(!has_action(layout, ACT_UPDATE), "update button is visible without an update");
+    View update = {.days = 7, .filter = -1, .update = L"9.8.7", .hover = -1, .focus = -1};
+    draw_view(&full, snapshot, layout, &update);
+    REQUIRE(has_action(layout, ACT_UPDATE) && has_tip(layout, L"AiUsage 9.8.7 is available"),
+            "dashboard does not offer the available update");
+    REQUIRE(save_case(argv[1], L"dashboard-update.bmp", &full), "could not write the update BMP");
+    update.compact = true;
+    draw_view(&compact, compact_snapshot, layout, &update);
+    REQUIRE(has_action(layout, ACT_UPDATE) && has_action(layout, ACT_REFRESH),
+            "compact widget does not offer the available update");
+    REQUIRE(save_case(argv[1], L"dashboard-compact-update.bmp", &compact), "could not write the compact update BMP");
+    update.activity = L"Installing update…";
+    draw_view(&compact, compact_snapshot, layout, &update);
+    REQUIRE(!has_action(layout, ACT_UPDATE), "update can be started twice");
+
+    const unsigned long long installed = 0x0000000200010000ull; /* 0.2.1.0 */
+    REQUIRE(newer_version("0.2.2", installed) && newer_version("0.10.0", installed)
+            && newer_version("1.0.0", installed), "newer release was not recognized");
+    REQUIRE(!newer_version("0.2.1", installed) && !newer_version("0.1.9", installed),
+            "current or older release was offered as an update");
+    REQUIRE(!newer_version("", installed) && !newer_version("9", installed) && !newer_version("9.9", installed)
+            && !newer_version("9.9.9.9", installed) && !newer_version("9.9.9\n", installed)
+            && !newer_version("v9.9.9", installed) && !newer_version("99999.0.0", installed),
+            "malformed release version was accepted");
+
+    wchar_t summary[128];
+    tray_summary(snapshot, summary, sizeof(summary) / sizeof(summary[0]));
+    REQUIRE(wcscmp(summary, L"AiUsage\nClaude 61%\nCodex 63%\nGoogle 46%\nDeepSeek $12.72\nOpenRouter 81%") == 0,
+            "tray summary does not list each provider's tightest limit");
+    Provider *router = &snapshot->providers[4];
+    int router_meters = router->meterCount;
+    router->meterCount = 1;
+    tray_summary(snapshot, summary, sizeof(summary) / sizeof(summary[0]));
+    REQUIRE(wcsstr(summary, L"\nOpenRouter 74.75 USD"), "tray summary does not show the credit balance");
+    Meter credits = router->meters[0];
+    router->meters[0] = router->meters[2];
+    tray_summary(snapshot, summary, sizeof(summary) / sizeof(summary[0]));
+    REQUIRE(!wcsstr(summary, L"OpenRouter"), "tray summary shows spending as a balance");
+    router->meters[0] = credits;
+    router->meterCount = router_meters;
+    tray_summary(snapshot, summary, 24);
+    REQUIRE(wcscmp(summary, L"AiUsage\nClaude 61%") == 0, "tray summary did not stop at the size limit");
 
     View analytics = {.days = 30, .filter = -1, .groupModels = true, .hover = -1, .focus = -1};
     draw_view(&full, snapshot, layout, &analytics);

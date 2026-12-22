@@ -26,8 +26,12 @@ When consecutive samples include `cost.total_usd`, History counts new increases 
 
 Each successful edit of an existing file leaves a `settings.json.aiusage-….bak` backup beside it. If the file is busy or changed, close the settings editor or finish the other edit, reopen Connections, and try again. Connections requires UTF-8 JSON with unique property names in a regular file on a fixed Windows drive. Keep backups private because they contain your original settings. Review the current file and a backup before restoring it so you preserve any settings you changed since then.
 
-## DeepSeek balance
+## DeepSeek and OpenRouter API keys
 
-Paste a DeepSeek API key into the masked field and select **Save key**. AiUsage encrypts it for the current Windows account with DPAPI and stores the result in `%LOCALAPPDATA%\AiUsage\deepseek-key.dpapi`. To replace it, paste the new key and save. **Remove key** deletes the local encrypted copy.
+Paste an API key into the masked field for its provider and select **Save key**. AiUsage encrypts it for the current Windows account with DPAPI and stores the result in `%LOCALAPPDATA%\AiUsage\deepseek-key.dpapi` or `openrouter-key.dpapi`. To replace it, paste the new key and save. **Remove key** deletes the local encrypted copy.
 
-If `DEEPSEEK_API_KEY` is set in the environment that starts AiUsage, the app uses it first. Remove that environment variable and restart AiUsage to switch to the locally saved key.
+If `DEEPSEEK_API_KEY` or `OPENROUTER_API_KEY` is set in the environment that starts AiUsage, the app uses it first. Remove that environment variable and restart AiUsage to switch to the locally saved key.
+
+Saving a key also checks that provider in Settings. Choose **Save** there to show its card.
+
+An ordinary OpenRouter key is enough for its own limit and spending. In an organization, account credits need a management key or a key created by an organization admin. [OpenRouter limits](https://openrouter.ai/docs/limits)

@@ -57,7 +57,7 @@ namespace AiUsage
                     RedirectStandardError = true,
                     StandardOutputEncoding = Encoding.UTF8
                 };
-                start.EnvironmentVariables.Remove("DEEPSEEK_API_KEY");
+                Providers.RemoveKeys(start);
                 using (Process process = Process.Start(start))
                 {
                     if (process == null) return null;

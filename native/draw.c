@@ -15,10 +15,10 @@ static const COLORREF white = RGB(241, 242, 250), secondary = RGB(196, 200, 218)
 static const COLORREF muted = RGB(157, 163, 186), primary = RGB(166, 175, 255);
 static const COLORREF amber = RGB(255, 189, 130);
 static const COLORREF accents[] = { RGB(242, 167, 141), RGB(143, 170, 255),
-    RGB(235, 200, 120), RGB(192, 166, 255) };
-static const wchar_t *const ids[] = { L"claude", L"codex", L"google", L"deepseek" };
-static const wchar_t *const names[] = { L"Claude", L"Codex", L"Google", L"DeepSeek" };
-enum { CLAUDE, CODEX, GOOGLE, DEEPSEEK };
+    RGB(235, 200, 120), RGB(192, 166, 255), RGB(111, 210, 190) };
+static const wchar_t *const ids[] = { L"claude", L"codex", L"google", L"deepseek", L"openrouter" };
+static const wchar_t *const names[] = { L"Claude", L"Codex", L"Google", L"DeepSeek", L"OpenRouter" };
+enum { CLAUDE, CODEX, GOOGLE, DEEPSEEK, OPENROUTER };
 
 typedef struct Painter {
     HDC dc;
@@ -32,6 +32,9 @@ typedef struct Painter {
 
 enum { FONT_TEXT, FONT_DISPLAY, FONT_NUMBER, FONT_ROLE_COUNT };
 static HFONT fonts[FONT_ROLE_COUNT][33][2];
+static HFONT icon_font;
+static bool icon_font_missing;
+static HICON app_icon;
 static int font_dpi;
 
 static int clamp(int value, int low, int high)
@@ -145,6 +148,11 @@ void free_drawing(void)
                     DeleteObject(fonts[role][size][weight]);
                     fonts[role][size][weight] = NULL;
                 }
+    if (icon_font) DeleteObject(icon_font);
+    if (app_icon) DestroyIcon(app_icon);
+    icon_font = NULL;
+    app_icon = NULL;
+    icon_font_missing = false;
     font_dpi = 0;
 }
 
@@ -153,6 +161,24 @@ static HFONT create_face(Painter *p, int size, int weight, const wchar_t *family
     return CreateFontW(-px(p, size), 0, 0, 0, weight, FALSE, FALSE, FALSE,
                        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                        CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, family);
+}
+
+/* GDI substitutes missing families, so check which face it selected. */
+static HFONT create_installed_face(Painter *p, int size, int weight, const wchar_t *family)
+{
+    HFONT font = create_face(p, size, weight, family);
+    if (!font)
+        return NULL;
+    wchar_t realized[LF_FACESIZE] = L"";
+    HGDIOBJ previous = SelectObject(p->dc, font);
+    if (previous && previous != HGDI_ERROR) {
+        GetTextFaceW(p->dc, COUNT(realized), realized);
+        SelectObject(p->dc, previous);
+    }
+    if (_wcsicmp(realized, family) == 0)
+        return font;
+    DeleteObject(font);
+    return NULL;
 }
 
 static HGDIOBJ font_face(Painter *p, int size, bool strong, int role)
@@ -164,19 +190,7 @@ static HGDIOBJ font_face(Painter *p, int size, bool strong, int role)
     HFONT *font = &fonts[role][size][strong];
     if (!*font) {
         int weight = !strong ? FW_NORMAL : role == FONT_NUMBER ? FW_BOLD : FW_SEMIBOLD;
-        *font = create_face(p, size, weight, families[role]);
-        if (*font) {
-            wchar_t realized[LF_FACESIZE] = L"";
-            HGDIOBJ previous = SelectObject(p->dc, *font);
-            if (previous && previous != HGDI_ERROR) {
-                GetTextFaceW(p->dc, COUNT(realized), realized);
-                SelectObject(p->dc, previous);
-            }
-            if (_wcsicmp(realized, families[role]) != 0) {
-                DeleteObject(*font);
-                *font = NULL;
-            }
-        }
+        *font = create_installed_face(p, size, weight, families[role]);
         if (!*font)
             *font = create_face(p, size, weight, role == FONT_NUMBER ? L"Courier New" : L"Segoe UI");
     }
@@ -272,7 +286,7 @@ static void focus_ring(Painter *p, RECT r)
     SelectObject(p->dc, brush);
 }
 
-enum { ICON_INFO = 100, ICON_CLAUDE, ICON_CODEX, ICON_GOOGLE, ICON_DEEPSEEK };
+enum { ICON_INFO = 100, ICON_CLAUDE, ICON_CODEX, ICON_GOOGLE, ICON_DEEPSEEK, ICON_OPENROUTER };
 
 static void stroke_path(Painter *p, int x, int y, const POINT *offsets, int count)
 {
@@ -295,8 +309,37 @@ static void fill_glyph(Painter *p, int x, int y, const POINT *offsets, int count
     SelectObject(p->dc, pen);
 }
 
+/* Windows 11 and 10 ship these glyphs at the same code points. */
+static bool system_glyph(Painter *p, int type, int x, int y, COLORREF color)
+{
+    wchar_t glyph[2] = L"";
+    switch (type) {
+    case ACT_REFRESH: *glyph = 0xE72C; break;
+    case ACT_PIN: *glyph = p->view->pinned ? 0xE842 : 0xE718; break;
+    case ACT_COMPACT: *glyph = p->view->compact ? 0xE740 : 0xE73F; break;
+    case ACT_SETTINGS: *glyph = 0xE713; break;
+    case ACT_MINIMIZE: *glyph = 0xE921; break;
+    case ACT_HIDE: *glyph = 0xE8BB; break;
+    case ACT_UPDATE: *glyph = 0xE896; break;
+    case ICON_INFO: *glyph = 0xE946; break;
+    default: return false;
+    }
+    if (!icon_font && !icon_font_missing) {
+        icon_font = create_installed_face(p, 13, FW_NORMAL, L"Segoe Fluent Icons");
+        if (!icon_font)
+            icon_font = create_installed_face(p, 13, FW_NORMAL, L"Segoe MDL2 Assets");
+        icon_font_missing = !icon_font;
+    }
+    if (!icon_font)
+        return false;
+    draw_label(p, box(x - 12, y - 10, 24, 20), glyph, color, DT_CENTER | DT_NOCLIP, icon_font);
+    return true;
+}
+
 static void icon(Painter *p, int type, int x, int y, COLORREF color)
 {
+    if (system_glyph(p, type, x, y, color))
+        return;
     static const POINT pin[] = {{2,-7},{7,-2},{3,-1},{1,4},{-4,-1},{1,-3},{2,-7}};
     static const POINT gear[] = {{-2,-6},{2,-6},{3,-4},{5,-3},{6,0},{5,3},{3,4},
                                  {2,6},{-2,6},{-3,4},{-5,3},{-6,0},{-5,-3},{-3,-4},{-2,-6}};
@@ -308,6 +351,8 @@ static void icon(Painter *p, int type, int x, int y, COLORREF color)
         {0,8},{-2,3},{-4,1},{-8,0},{-4,-1},{-2,-3}};
     static const POINT whale[] = {{-8,1},{-7,-1},{-4,-3},{-1,-3},{2,-1},{4,0},
         {6,-2},{5,-5},{7,-4},{9,-5},{8,-2},{6,2},{3,4},{-2,5},{-6,4},{-8,2}};
+    static const POINT upper_route[] = {{-8,-1},{-4,-1},{0,-5},{3,-5},{3,-8},{9,-4},{3,0},{3,-3},{1,-3},{-3,1},{-8,1}};
+    static const POINT lower_route[] = {{-8,1},{-4,1},{0,5},{3,5},{3,8},{9,4},{3,0},{3,3},{1,3},{-3,-1},{-8,-1}};
     HGDIOBJ pen = SelectObject(p->dc, GetStockObject(DC_PEN));
     HGDIOBJ brush = SelectObject(p->dc, GetStockObject(NULL_BRUSH));
     SetDCPenColor(p->dc, color);
@@ -340,6 +385,12 @@ static void icon(Painter *p, int type, int x, int y, COLORREF color)
         stroke(p, x-5, y-5, x+6, y+6);
         stroke(p, x+5, y-5, x-6, y+6);
         break;
+    case ACT_UPDATE:
+        stroke(p, x, y-6, x, y+3);
+        stroke(p, x-4, y-1, x, y+3);
+        stroke(p, x+4, y-1, x, y+3);
+        stroke(p, x-5, y+6, x+6, y+6);
+        break;
     case ICON_INFO:
         Ellipse(p->dc, px(p, x-5), px(p, y-5), px(p, x+6), px(p, y+6));
         stroke(p, x, y, x, y+3);
@@ -364,6 +415,10 @@ static void icon(Painter *p, int type, int x, int y, COLORREF color)
         fill_glyph(p, x, y, whale, COUNT(whale), color);
         dot(p, x - 5, y - 1, 2, ink);
         line(p, x - 7, y + 2, x - 3, y + 2, ink);
+        break;
+    case ICON_OPENROUTER:
+        fill_glyph(p, x, y, upper_route, COUNT(upper_route), color);
+        fill_glyph(p, x, y, lower_route, COUNT(lower_route), color);
         break;
     }
     SelectObject(p->dc, brush);
@@ -403,7 +458,12 @@ static bool has_percent(const Meter *meter)
     return isfinite(meter->remaining) && meter->remaining >= 0;
 }
 
-enum { CARD_HEADER = 33, CARD_GAP = 8 };
+enum { CARD_HEADER = 33, CARD_GAP = 8, WIDGET_TOP = TITLE_HEIGHT + 30 };
+
+static bool is_prepaid(int kind)
+{
+    return kind == DEEPSEEK || kind == OPENROUTER;
+}
 
 static int meter_height(const Meter *meter, int kind)
 {
@@ -411,7 +471,7 @@ static int meter_height(const Meter *meter, int kind)
         return 25;
     if (meter->reset > 0)
         return 30;
-    return kind == DEEPSEEK ? 19 : 21;
+    return is_prepaid(kind) ? 19 : 21;
 }
 
 static int card_height(const Provider *provider, bool compact)
@@ -435,7 +495,47 @@ static int quota_height(const Snapshot *s, bool compact)
 
 int widget_height(const Snapshot *s)
 {
-    return clamp(80 + quota_height(s, true) + 12, 142, 600);
+    return clamp(WIDGET_TOP + quota_height(s, true) + 12, WIDGET_TOP + 62, 600);
+}
+
+static void percent_text(wchar_t *out, size_t size, double remaining)
+{
+    if (remaining > 0 && remaining < 1)
+        format(out, size, L"<1%%");
+    else if (remaining > 99 && remaining < 100)
+        format(out, size, L">99%%");
+    else
+        format(out, size, L"%.0f%%", remaining);
+}
+
+/* One line per provider with its tightest limit, or its balance without one. */
+void tray_summary(const Snapshot *s, wchar_t *out, size_t size)
+{
+    format(out, size, L"AiUsage");
+    for (int i = 0; i < provider_count(s); ++i) {
+        const Provider *provider = &s->providers[i];
+        const Meter *tightest = NULL;
+        for (int j = 0; j < meter_count(provider); ++j) {
+            const Meter *meter = &provider->meters[j];
+            if (has_percent(meter) && (!tightest || meter->remaining < tightest->remaining))
+                tightest = meter;
+        }
+        wchar_t value[40];
+        if (tightest)
+            percent_text(value, COUNT(value), tightest->remaining);
+        /* Without a balance, OpenRouter starts with what the key spent. */
+        else if (meter_count(provider) && _wcsnicmp(provider->meters[0].label, L"Spent", 5) != 0)
+            FORMAT(value, L"%.24ls", with_default(provider->meters[0].value, L"Unknown"));
+        else
+            continue;
+        size_t used = wcslen(out);
+        wchar_t entry[80];
+        FORMAT(entry, L"\n%.16ls %ls%ls", provider_name(provider, provider_kind(provider)), value,
+               wcscmp(provider->status, L"Stale") == 0 ? L" (stale)" : L"");
+        if (used + wcslen(entry) >= size)
+            break;
+        wcscpy(out + used, entry);
+    }
 }
 
 static void age_text(wchar_t *out, size_t size, int64_t now, int64_t stamp)
@@ -508,7 +608,11 @@ static void freshness(Painter *p, RECT bounds)
     wchar_t age[40], text[64];
     const wchar_t *tip = L"Latest successful provider update";
     COLORREF color = primary;
-    if (p->view->busy) {
+    if (p->view->activity) {
+        FORMAT(text, L"%ls", p->view->activity);
+        tip = L"Contacting GitHub";
+        color = accents[GOOGLE];
+    } else if (p->view->busy) {
         FORMAT(text, L"Refreshing…");
         tip = L"Fetching provider data and local usage";
         color = accents[GOOGLE];
@@ -531,29 +635,65 @@ static void freshness(Painter *p, RECT bounds)
     add_target(p, box(left - 17, bounds.top, width + 17, bounds.bottom - bounds.top), ACT_NONE, tip);
 }
 
+static void draw_app_icon(Painter *p, int x, int y, int size)
+{
+    int pixels = px(p, size);
+    if (!app_icon)
+        app_icon = LoadImageW(GetModuleHandleW(NULL), MAKEINTRESOURCEW(1), IMAGE_ICON, pixels, pixels, 0);
+    if (app_icon)
+        DrawIconEx(p->dc, px(p, x), px(p, y), app_icon, pixels, pixels, 0, NULL, DI_NORMAL);
+    else
+        round_box(p, box(x, y, size, size), 5, primary, primary);
+}
+
+/* Returns the left edge of the space the button uses. */
+static int draw_update_button(Painter *p, int right)
+{
+    bool compact = p->view->compact;
+    wchar_t text[48], tip[96];
+    FORMAT(text, L"Update to %ls", p->view->update);
+    FORMAT(tip, L"AiUsage %ls is available. Select to install it.", p->view->update);
+    int width = compact ? 26 : text_width(p, text, 11, true) + 20;
+    RECT r = box(right - width, (TITLE_HEIGHT - 24) / 2, width, 24);
+    int target = add_target(p, r, ACT_UPDATE, tip);
+    COLORREF color = blend(title, primary, hovered(p, target) ? 38 : 24);
+    round_box(p, r, 6, color, color);
+    if (compact)
+        icon(p, ACT_UPDATE, r.left + 13, TITLE_HEIGHT / 2, primary);
+    else
+        label(p, r, text, 11, primary, true, DT_CENTER);
+    if (focused(p, target))
+        focus_ring(p, r);
+    return r.left;
+}
+
 static void draw_title(Painter *p, int width)
 {
     bool compact = p->view->compact;
-    int x = compact ? 14 : 23;
-    int step = compact ? 31 : 38;
-    fill(p, box(0, 0, width, 48), title);
-    line(p, 0, 48, width, 48, edge);
-    round_box(p, box(x, 11, 26, 26), 6, raised, edge);
-    for (int i = 0; i < 3; ++i) {
-        int height = 6 + i * 4;
-        round_box(p, box(x + 6 + i * 5, 31 - height, 3, height), 1, primary, primary);
-    }
+    int x = compact ? 13 : 16;
+    int step = compact ? 28 : 32;
+    int button = 26, middle = TITLE_HEIGHT / 2;
+    fill(p, box(0, 0, width, TITLE_HEIGHT), title);
+    line(p, 0, TITLE_HEIGHT, width, TITLE_HEIGHT, edge);
+    draw_app_icon(p, x, middle - 9, 18);
     const wchar_t *tips[] = {
         p->view->busy ? L"Refreshing data" : L"Refresh now",
         p->view->pinned ? L"Unpin window" : L"Keep window on top",
         compact ? L"Expand dashboard" : L"Open compact widget",
         L"Settings", L"Minimize", L"Hide to tray"
     };
-    int first = width - x - 28 - (COUNT(tips) - 1) * step;
-    label(p, box(x + 36, 0, first - x - 44, 48), L"AiUsage", 17, white, true, DT_LEFT);
+    int first = width - 8 - button - (COUNT(tips) - 1) * step;
+    int left = first;
+    if (*p->view->update && !p->view->activity)
+        left = draw_update_button(p, first - (compact ? 2 : 8));
+    if (!compact) {
+        freshness(p, box(left - 212, 0, 200, TITLE_HEIGHT));
+        left -= 212;
+    }
+    label(p, box(x + 26, 0, smaller(120, left - x - 30), TITLE_HEIGHT), L"AiUsage", 13, white, true, DT_LEFT);
     for (int i = 0; i < COUNT(tips); ++i) {
         int action = ACT_REFRESH + i;
-        RECT r = box(first + i * step, 10, 28, 28);
+        RECT r = box(first + i * step, middle - button / 2, button, button);
         int target = add_target(p, r, action, tips[i]);
         bool active = (action == ACT_PIN && p->view->pinned) ||
                       (action == ACT_REFRESH && p->view->busy);
@@ -561,7 +701,8 @@ static void draw_title(Painter *p, int width)
             COLORREF color = action == ACT_HIDE ? RGB(68, 36, 49) : raised;
             round_box(p, r, 6, color, color);
         }
-        icon(p, action, r.left + 14, 24, active ? primary : hovered(p, target) ? white : secondary);
+        icon(p, action, r.left + button / 2, middle,
+             active ? primary : hovered(p, target) ? white : secondary);
         if (focused(p, target))
             focus_ring(p, r);
     }
@@ -606,12 +747,8 @@ static void draw_meter(Painter *p, RECT row, const Meter *meter, int kind, bool 
     wchar_t value[128], tail[200], reset[64] = L"", date[96] = L"", tip[640];
     if (!percent)
         FORMAT(value, L"%ls", with_default(meter->value, L"Unknown"));
-    else if (remaining > 0 && remaining < 1)
-        FORMAT(value, L"<1%%");
-    else if (remaining > 99 && remaining < 100)
-        FORMAT(value, L">99%%");
     else
-        FORMAT(value, L"%.0f%%", remaining);
+        percent_text(value, COUNT(value), remaining);
     if (meter->reset > 0) {
         countdown(reset, COUNT(reset), p->now, meter->reset, expires);
         datetime_text(meter->reset, date, COUNT(date));
@@ -646,7 +783,7 @@ static void draw_meter(Painter *p, RECT row, const Meter *meter, int kind, bool 
         }
     } else if (*reset) {
         label(p, box(row.left, row.top + 15, width, 15), reset, 11, muted, false, DT_RIGHT);
-    } else if (kind == DEEPSEEK) {
+    } else if (is_prepaid(kind)) {
         line(p, row.left, row.bottom - 2, row.right, row.bottom - 2, grid);
     }
 
@@ -1405,48 +1542,70 @@ static void draw_summary(Painter *p, RECT card, const Totals *total)
     }
 }
 
+static void draw_ring(HDC dc, int size, const Analytics *a)
+{
+    const double circle = 6.283185307179586;
+    int leading = smaller(a->model_count, LEADING_MODELS);
+    int slices = leading + (a->model_count > leading);
+    int ring = larger(1, size / 8);
+    double total = token_magnitude(a->mix), radius = size / 2.0, cumulative = 0;
+    fill_pixels(dc, (RECT){0, 0, size, size}, surface);
+    HGDIOBJ pen = SelectObject(dc, GetStockObject(NULL_PEN));
+    HGDIOBJ brush = SelectObject(dc, GetStockObject(DC_BRUSH));
+    SetDCBrushColor(dc, grid);
+    Ellipse(dc, 0, 0, size, size);
+    for (int i = 0; i < slices && total > 0; ++i) {
+        double tokens = i < leading ? token_magnitude(token_count(&a->models[i].total)) : total - cumulative;
+        if (tokens <= 0)
+            continue;
+        double start = cumulative / total * circle;
+        cumulative = fmin(total, cumulative + tokens);
+        double end = cumulative / total * circle;
+        int segments = clamp((int)ceil((end - start) * 18), 1, 114);
+        POINT points[116] = {{(int)radius, (int)radius}};
+        for (int j = 0; j <= segments; ++j) {
+            double angle = start + (end - start) * j / segments;
+            points[j + 1] = (POINT){(int)round(radius + radius * sin(angle)),
+                                    (int)round(radius - radius * cos(angle))};
+        }
+        COLORREF color = model_color(i);
+        if (a->selected >= 0 && smaller(a->selected, LEADING_MODELS) != i)
+            color = blend(surface, color, 48);
+        SetDCBrushColor(dc, color);
+        Polygon(dc, points, segments + 2);
+    }
+    SetDCBrushColor(dc, surface);
+    Ellipse(dc, ring, ring, size - ring, size - ring);
+    SelectObject(dc, brush);
+    SelectObject(dc, pen);
+}
+
 static void draw_donut(Painter *p, RECT area, const Analytics *a)
 {
     int size = smaller(134, smaller(area.right - area.left - 12, area.bottom - area.top - 4));
     if (size < 20)
         return;
     int x = (area.left + area.right - size) / 2, y = (area.top + area.bottom - size) / 2;
-    double total = token_magnitude(a->mix);
-    dot(p, x, y, size, grid);
-    int leading = smaller(a->model_count, LEADING_MODELS);
-    if (total > 0) {
-        const double circle = 6.283185307179586;
-        double radius = px(p, size) / 2.0;
-        int cx = px(p, x) + (int)radius, cy = px(p, y) + (int)radius;
-        HGDIOBJ pen = SelectObject(p->dc, GetStockObject(NULL_PEN));
-        HGDIOBJ brush = SelectObject(p->dc, GetStockObject(DC_BRUSH));
-        double cumulative = 0;
-        int slices = leading + (a->model_count > leading);
-        for (int i = 0; i < slices; ++i) {
-            double tokens = i < leading ? token_magnitude(token_count(&a->models[i].total)) : total - cumulative;
-            if (tokens <= 0)
-                continue;
-            double start = cumulative / total * circle;
-            cumulative = fmin(total, cumulative + tokens);
-            double end = cumulative / total * circle;
-            int segments = clamp((int)ceil((end - start) * 18), 1, 114);
-            POINT points[116] = {{cx, cy}};
-            for (int j = 0; j <= segments; ++j) {
-                double angle = start + (end - start) * j / segments;
-                points[j + 1] = (POINT){cx + (int)round(radius * sin(angle)),
-                                        cy - (int)round(radius * cos(angle))};
-            }
-            COLORREF color = model_color(i);
-            if (a->selected >= 0 && smaller(a->selected, LEADING_MODELS) != i)
-                color = blend(surface, color, 48);
-            SetDCBrushColor(p->dc, color);
-            Polygon(p->dc, points, segments + 2);
-        }
-        SelectObject(p->dc, brush);
-        SelectObject(p->dc, pen);
+    int pixels = px(p, size);
+    /* GDI has no antialiasing. Draw large and let the halftone filter shrink it. */
+    int scale = p->dpi >= 144 ? 2 : 4;
+    HDC large = CreateCompatibleDC(p->dc);
+    HBITMAP bitmap = large ? CreateCompatibleBitmap(p->dc, pixels * scale, pixels * scale) : NULL;
+    HGDIOBJ original = bitmap ? SelectObject(large, bitmap) : NULL;
+    if (original && original != HGDI_ERROR) {
+        draw_ring(large, pixels * scale, a);
+        int mode = SetStretchBltMode(p->dc, HALFTONE);
+        SetBrushOrgEx(p->dc, 0, 0, NULL);
+        StretchBlt(p->dc, px(p, x), px(p, y), pixels, pixels, large, 0, 0,
+                   pixels * scale, pixels * scale, SRCCOPY);
+        SetStretchBltMode(p->dc, mode);
+        SelectObject(large, original);
     }
+    if (bitmap)
+        DeleteObject(bitmap);
+    if (large)
+        DeleteDC(large);
     int ring = larger(5, size / 8);
-    dot(p, x + ring, y + ring, size - 2 * ring, surface);
     if (size >= 65) {
         wchar_t count[32];
         FORMAT(count, L"%d", a->model_count);
@@ -1565,24 +1724,27 @@ static void draw_models(Painter *p, RECT card, const Analytics *a)
     draw_scrollbar(p, area, total, p->view->modelScroll, maximum);
 }
 
-static void draw_quota_only(Painter *p, RECT card)
+static void draw_quota_only(Painter *p, RECT card, int kind)
 {
     int left = card.left + 19;
     int top = card.top + 18;
     int width = card.right - left - 16;
     round_box(p, card, 11, surface, edge);
-    COLORREF tint = blend(surface, accents[GOOGLE], 15);
+    bool google = kind == GOOGLE;
+    COLORREF tint = blend(surface, provider_color(kind), 15);
     round_box(p, box(left, top, 33, 33), 8, tint, tint);
-    icon(p, ICON_GOOGLE, left + 16, top + 16, accents[GOOGLE]);
-    label(p, box(left, top + 44, width, 31), L"Quota only", 24, white, true, DT_LEFT);
-    label(p, box(left, top + 79, width, 19), L"Antigravity quota is shown alongside this panel.",
+    icon(p, ICON_CLAUDE + kind, left + 16, top + 16, provider_color(kind));
+    label(p, box(left, top + 44, width, 31), google ? L"Quota only" : L"Credits only", 24, white, true, DT_LEFT);
+    label(p, box(left, top + 79, width, 19), google ? L"Antigravity quota is shown alongside this panel." :
+          L"Credits, limits and spending are shown alongside this panel.",
           13, secondary, false, DT_LEFT);
-    label(p, box(left, top + 101, width, 19), L"Track future AGY tokens in Settings > Connections.",
+    label(p, box(left, top + 101, width, 19), google ? L"Track future AGY tokens in Settings > Connections." :
+          L"AiUsage does not collect OpenRouter token history.",
           13, secondary, false, DT_LEFT);
     p->view->modelScroll = 0;
 }
 
-static void draw_coverage(Painter *p, RECT footer, const Analytics *a, bool quota_only)
+static void draw_coverage(Painter *p, RECT footer, const Analytics *a, int quota_only)
 {
     wchar_t text[120], start[48], end[48], cost[170], tip[1024];
     const Snapshot *s = p->snapshot;
@@ -1590,8 +1752,10 @@ static void draw_coverage(Painter *p, RECT footer, const Analytics *a, bool quot
     for (int i = 0; i < provider_count(s); ++i)
         if ((p->view->filter < 0 || p->view->filter == i) && provider_kind(&s->providers[i]) == GOOGLE)
             google_enabled = true;
-    if (quota_only)
+    if (quota_only == GOOGLE)
         FORMAT(text, L"Google Antigravity  ·  Quota only");
+    else if (quota_only == OPENROUTER)
+        FORMAT(text, L"OpenRouter  ·  Credits only");
     else if (a->days == 1)
         FORMAT(text, a->recorded ? L"Local history  ·  Today" : L"Local history  ·  No usage today");
     else
@@ -1600,7 +1764,9 @@ static void draw_coverage(Painter *p, RECT footer, const Analytics *a, bool quot
     date_text(a->start, L"MMM d, yyyy", start, COUNT(start));
     date_text(a->start + a->days - 1, L"MMM d, yyyy", end, COUNT(end));
     cost_detail(cost, COUNT(cost), &a->total);
-    if (quota_only)
+    if (quota_only == OPENROUTER)
+        FORMAT(tip, L"OpenRouter reports credits, limits and spending.\nAiUsage does not collect its token history.");
+    else if (quota_only == GOOGLE)
         FORMAT(tip, L"Google Antigravity quota is available separately.\nTrack future AGY tokens in Settings > Connections.");
     else
         FORMAT(tip, L"%ls – %ls\n%d of %d selected days have local usage.\n%ls%ls%ls",
@@ -1634,10 +1800,8 @@ static void draw_overview(Painter *p, int width, int height)
     int margin = width < 750 ? 17 : 24, gap = width < 750 ? 15 : 20;
     int quota_width = clamp((width - margin * 2) * 32 / 100, 205, 294);
     int analytics_left = margin + quota_width + gap, right = width - margin;
-    int heading = height < 540 ? 58 : 65, section = heading + (height < 540 ? 41 : 53);
+    int section = TITLE_HEIGHT + 12;
     int top = section + 35, bottom = height - 38;
-    label(p, box(margin + 4, heading, width / 2, 38), L"Usage overview", 28, white, true, DT_LEFT);
-    freshness(p, box(right - 196, heading + 7, 192, 24));
     int all_width = quota_width < 240 ? 79 : 86;
     RECT all = box(margin + quota_width - all_width, section + 1, all_width, 26);
     label(p, box(margin + 2, section, quota_width - all_width - 7, 28), L"Quota remaining",
@@ -1663,12 +1827,13 @@ static void draw_overview(Painter *p, int width, int height)
 
     draw_quota(p, (RECT){margin, top, margin + quota_width, bottom});
     Analytics a = collect_analytics(p);
-    bool quota_only = kind == GOOGLE && !a.google_history;
+    /* The provider to describe in place of empty analytics, or -1. */
+    int quota_only = kind == OPENROUTER || (kind == GOOGLE && !a.google_history) ? kind : -1;
     int body = bottom - top;
     if (body >= 176) {
         RECT region = {analytics_left, top, right, bottom};
-        if (quota_only) {
-            draw_quota_only(p, region);
+        if (quota_only >= 0) {
+            draw_quota_only(p, region, quota_only);
         } else {
             int summary_height = body < 360 ? 42 : 49;
             int gap_height = body < 360 ? 7 : 9;
@@ -1728,9 +1893,9 @@ void draw_dashboard(HDC dc, int width, int height, int dpi, const Snapshot *s,
         draw_title(&p, w);
         if (v->compact) {
             v->modelScroll = 0;
-            label(&p, box(14, 54, 142, 24), L"Quota remaining", 13, white, true, DT_LEFT);
-            freshness(&p, box(w - 144, 54, 128, 24));
-            draw_quota(&p, (RECT){13, 80, w - 13, h - 12});
+            label(&p, box(14, TITLE_HEIGHT + 4, 142, 24), L"Quota remaining", 13, white, true, DT_LEFT);
+            freshness(&p, box(w - 176, TITLE_HEIGHT + 4, 160, 24));
+            draw_quota(&p, (RECT){13, WIDGET_TOP, w - 13, h - 12});
         } else {
             draw_overview(&p, w, h);
         }

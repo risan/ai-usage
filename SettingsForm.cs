@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace AiUsage
@@ -29,6 +30,7 @@ namespace AiUsage
         private readonly Button _removeButton;
         private readonly DarkChoice _intervalCombo;
         private readonly CheckBox _pinnedCheckBox;
+        private readonly CheckBox _updatesCheckBox;
         private bool _committed;
 
         private sealed class ProviderDefinition
@@ -78,8 +80,8 @@ namespace AiUsage
             Text = "Settings";
             Name = "SettingsForm";
             FormBorderStyle = FormBorderStyle.Sizable;
-            ClientSize = new Size(960, 620);
-            MinimumSize = new Size(870, 640);
+            ClientSize = new Size(960, 640);
+            MinimumSize = new Size(870, 660);
 
             TableLayoutPanel root = new TableLayoutPanel();
             root.Name = "SettingsRoot";
@@ -89,7 +91,7 @@ namespace AiUsage
             root.ColumnCount = 1;
             root.RowCount = 3;
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 74F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 50F));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 58F));
             Controls.Add(root);
@@ -105,6 +107,7 @@ namespace AiUsage
             _removeButton = FindActionButton("Remove");
             _intervalCombo = FindIntervalCombo();
             _pinnedCheckBox = FindPinnedCheckBox();
+            _updatesCheckBox = FindControl<CheckBox>(this, "UpdatesCheckBox");
 
             PopulateProviderOptions();
             PopulateIntervals();
@@ -118,25 +121,11 @@ namespace AiUsage
 
         private Control BuildHeader()
         {
-            var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
-            header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 168F));
-            header.Padding = new Padding(0, 0, 0, 10);
-            Label title = MakeLabel("Settings", 25F, FontStyle.Bold, TextColor);
+            Label title = MakeLabel("Settings", 20F, FontStyle.Bold, TextColor);
             title.Dock = DockStyle.Fill;
             title.TextAlign = ContentAlignment.MiddleLeft;
-            title.Margin = Padding.Empty;
-            header.Controls.Add(title, 0, 0);
-
-            Button connections = MakeButton("Connections…", false);
-            connections.Name = "ConnectionsButton";
-            connections.Size = new Size(154, 42);
-            connections.Anchor = AnchorStyles.Right;
-            connections.AccessibleDescription = "Configure provider connections and status lines.";
-            connections.Click += delegate { OpenConnections(); };
-            header.Controls.Add(connections, 1, 0);
-
-            return header;
+            title.Margin = new Padding(0, 0, 0, 6);
+            return title;
         }
 
         private Control BuildMainContent()
@@ -157,28 +146,35 @@ namespace AiUsage
             leftColumn.ColumnCount = 1;
             leftColumn.RowCount = 2;
             leftColumn.Margin = new Padding(0, 0, 10, 0);
-            leftColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 58F));
-            leftColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 42F));
+            leftColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 52F));
+            leftColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 48F));
             leftColumn.Controls.Add(BuildProviderCard(), 0, 0);
             leftColumn.Controls.Add(BuildPreferenceCard(), 0, 1);
 
-            Control manualCard = BuildManualCard();
-            manualCard.Margin = new Padding(9, 3, 0, 3);
+            TableLayoutPanel rightColumn = new TableLayoutPanel();
+            rightColumn.Dock = DockStyle.Fill;
+            rightColumn.BackColor = WindowColor;
+            rightColumn.ColumnCount = 1;
+            rightColumn.RowCount = 2;
+            rightColumn.Margin = new Padding(6, 0, 0, 0);
+            rightColumn.RowStyles.Add(new RowStyle(SizeType.Absolute, 98F));
+            rightColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            rightColumn.Controls.Add(BuildConnectionsCard(), 0, 0);
+            rightColumn.Controls.Add(BuildManualCard(), 0, 1);
+
             content.Controls.Add(leftColumn, 0, 0);
-            content.Controls.Add(manualCard, 1, 0);
+            content.Controls.Add(rightColumn, 1, 0);
             return content;
         }
 
         private Control BuildProviderCard()
         {
             BorderPanel card = CreateCard();
-            TableLayoutPanel layout = CreateCardLayout(6);
+            TableLayoutPanel layout = CreateCardLayout(GetProviders().Length + 2);
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 31F));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 31F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
+            for (int i = 0; i < GetProviders().Length; i++)
+                layout.RowStyles.Add(new RowStyle(SizeType.Percent, 20F));
 
             Label heading = MakeLabel("Providers", 14F, FontStyle.Bold, TextColor);
             heading.Dock = DockStyle.Fill;
@@ -211,11 +207,13 @@ namespace AiUsage
         private Control BuildPreferenceCard()
         {
             BorderPanel card = CreateCard();
-            TableLayoutPanel layout = CreateCardLayout(4);
+            TableLayoutPanel layout = CreateCardLayout(6);
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 31F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36F));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 25F));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
             Label heading = MakeLabel("Behavior", 14F, FontStyle.Bold, TextColor);
             heading.Dock = DockStyle.Fill;
@@ -231,16 +229,60 @@ namespace AiUsage
             pinned.Margin = Padding.Empty;
             layout.Controls.Add(pinned, 0, 1);
 
+            CheckBox updates = new SettingsCheckBox();
+            updates.Name = "UpdatesCheckBox";
+            updates.Text = "Check for updates daily";
+            updates.AccessibleDescription = "Ask GitHub once a day whether a newer version is available.";
+            updates.Dock = DockStyle.Fill;
+            updates.Checked = _preferences.CheckUpdates;
+            updates.BackColor = SurfaceColor;
+            updates.Margin = Padding.Empty;
+            layout.Controls.Add(updates, 0, 2);
+
             Label refreshLabel = MakeLabel("Automatic refresh", 9F, FontStyle.Bold, MutedColor);
             refreshLabel.Dock = DockStyle.Fill;
             refreshLabel.TextAlign = ContentAlignment.MiddleLeft;
-            layout.Controls.Add(refreshLabel, 0, 2);
+            layout.Controls.Add(refreshLabel, 0, 3);
 
             DarkChoice interval = new DarkChoice();
             interval.Name = "IntervalComboBox";
             interval.AccessibleName = "Automatic refresh";
             interval.Dock = DockStyle.Fill;
-            layout.Controls.Add(interval, 0, 3);
+            layout.Controls.Add(interval, 0, 4);
+
+            card.Controls.Add(layout);
+            return card;
+        }
+
+        private Control BuildConnectionsCard()
+        {
+            BorderPanel card = CreateCard();
+            TableLayoutPanel layout = CreateCardLayout(2);
+            layout.ColumnCount = 2;
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 122F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 31F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            Label heading = MakeLabel("Connections", 14F, FontStyle.Bold, TextColor);
+            heading.Dock = DockStyle.Fill;
+            heading.TextAlign = ContentAlignment.MiddleLeft;
+            layout.Controls.Add(heading, 0, 0);
+
+            Label description = MakeLabel("Where live data comes from: API keys and status-line feeds.", 9.5F,
+                FontStyle.Regular, MutedColor);
+            description.Dock = DockStyle.Fill;
+            description.TextAlign = ContentAlignment.TopLeft;
+            layout.Controls.Add(description, 0, 1);
+
+            Button manage = MakeButton("Manage…", false);
+            manage.Name = "ConnectionsButton";
+            manage.Size = new Size(112, 40);
+            manage.Anchor = AnchorStyles.Right;
+            manage.AccessibleName = "Manage connections";
+            manage.AccessibleDescription = "Configure provider connections and status lines.";
+            manage.Click += delegate { OpenConnections(); };
+            layout.Controls.Add(manage, 1, 0);
+            layout.SetRowSpan(manage, 2);
 
             card.Controls.Add(layout);
             return card;
@@ -258,15 +300,16 @@ namespace AiUsage
             TableLayoutPanel heading = new TableLayoutPanel();
             heading.Dock = DockStyle.Fill;
             heading.BackColor = SurfaceColor;
+            heading.Margin = Padding.Empty;
             heading.ColumnCount = 1;
             heading.RowCount = 2;
             heading.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
             heading.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            Label title = MakeLabel("Manual supplements", 14F, FontStyle.Bold, TextColor);
+            Label title = MakeLabel("Manual entries", 14F, FontStyle.Bold, TextColor);
             title.Dock = DockStyle.Fill;
             title.TextAlign = ContentAlignment.MiddleLeft;
             heading.Controls.Add(title, 0, 0);
-            Label note = MakeLabel("Keep local notes for resets, credits, or limits.", 9.5F, FontStyle.Regular, MutedColor);
+            Label note = MakeLabel("Your own notes, such as gift credits or a reset date. AiUsage never updates them.", 9.5F, FontStyle.Regular, MutedColor);
             note.Dock = DockStyle.Fill;
             note.TextAlign = ContentAlignment.TopLeft;
             heading.Controls.Add(note, 0, 1);
@@ -291,7 +334,7 @@ namespace AiUsage
 
             DarkChoice providers = new DarkChoice();
             providers.Name = "ManualProviderComboBox";
-            providers.AccessibleName = "Supplement provider";
+            providers.AccessibleName = "Manual entry provider";
             providers.Dock = DockStyle.Fill;
             providers.SelectedIndexChanged += delegate
             {
@@ -341,8 +384,8 @@ namespace AiUsage
             list.BackColor = SurfaceRaisedColor;
             list.ForeColor = TextColor;
             list.BorderStyle = BorderStyle.None;
-            list.AccessibleName = "Manual supplements";
-            list.Columns.Add("Supplement", 150, HorizontalAlignment.Left);
+            list.AccessibleName = "Manual entries";
+            list.Columns.Add("Entry", 150, HorizontalAlignment.Left);
             list.Columns.Add("Value / note", 116, HorizontalAlignment.Left);
             list.Columns.Add("Remaining", 82, HorizontalAlignment.Left);
             list.Columns.Add("Reset (local)", 120, HorizontalAlignment.Left);
@@ -387,8 +430,9 @@ namespace AiUsage
             links.Controls.Add(official);
             links.Controls.Add(MakeUsageLink("Claude", "https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work"));
             links.Controls.Add(MakeUsageLink("Codex", "https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan"));
-            links.Controls.Add(MakeUsageLink("Gemini", "https://support.google.com/gemini/answer/16275805"));
+            links.Controls.Add(MakeUsageLink("Antigravity", "https://antigravity.google/docs/cli/commands/usage/"));
             links.Controls.Add(MakeUsageLink("DeepSeek", "https://api-docs.deepseek.com/api/get-user-balance/"));
+            links.Controls.Add(MakeUsageLink("OpenRouter", "https://openrouter.ai/settings/credits"));
             layout.Controls.Add(links, 0, 3);
 
             card.Controls.Add(layout);
@@ -429,7 +473,52 @@ namespace AiUsage
             AcceptButton = save;
             CancelButton = cancel;
             footer.Controls.Add(buttons, 1, 0);
+            footer.Controls.Add(BuildVersion(), 0, 0);
             return footer;
+        }
+
+        private Control BuildVersion()
+        {
+            FlowLayoutPanel panel = new FlowLayoutPanel();
+            panel.Dock = DockStyle.Fill;
+            panel.WrapContents = false;
+            panel.BackColor = WindowColor;
+            panel.Padding = new Padding(0, 20, 0, 0);
+
+            Version installed = Updates.InstalledVersion();
+            Label status = MakeLabel(installed == null ? "AiUsage" : "AiUsage " + installed.ToString(3), 9F,
+                FontStyle.Regular, FaintColor);
+            status.Name = "VersionLabel";
+            status.AutoSize = true;
+            status.Margin = new Padding(3, 0, 8, 0);
+            panel.Controls.Add(status);
+
+            LinkLabel check = MakeLink("Check for updates");
+            check.Name = "CheckUpdatesLink";
+            check.Margin = Padding.Empty;
+            check.LinkClicked += async delegate
+            {
+                check.Enabled = false;
+                status.Text = "Checking GitHub…";
+                string message;
+                try
+                {
+                    Version latest = await Task.Run(() => Updates.Check(TimeSpan.FromSeconds(20)));
+                    message = installed != null && latest <= installed
+                        ? "AiUsage " + installed.ToString(3) + " is the latest version."
+                        : "AiUsage " + latest.ToString(3) + " is available. Close Settings to install it.";
+                }
+                catch (Exception)
+                {
+                    message = "GitHub could not be reached.";
+                }
+                if (IsDisposed)
+                    return;
+                status.Text = message;
+                check.Enabled = true;
+            };
+            panel.Controls.Add(check);
+            return panel;
         }
 
         private void SavePreferences()
@@ -458,7 +547,7 @@ namespace AiUsage
         private void CommitPreferences()
         {
             List<string> enabled = new List<string>();
-            string[] ids = new string[] { "claude", "codex", "google", "deepseek" };
+            string[] ids = Preferences.AllIds;
             for (int i = 0; i < ids.Length; i++)
             {
                 CheckBox check;
@@ -469,6 +558,7 @@ namespace AiUsage
             IntervalChoice choice = _intervalCombo.SelectedItem as IntervalChoice;
             _preferences.EnabledIds = enabled.ToArray();
             _preferences.Pinned = _pinnedCheckBox.Checked;
+            _preferences.CheckUpdates = _updatesCheckBox.Checked;
             _preferences.Interval = choice == null ? 10 : choice.Minutes;
 
             if (_preferences.Manual == null)
@@ -696,20 +786,36 @@ namespace AiUsage
 
         private void OpenConnections()
         {
-            using (var dialog = new ConnectionsForm()) dialog.ShowDialog(this);
+            using (var dialog = new ConnectionsForm())
+            {
+                dialog.ShowDialog(this);
+                // A provider with a new key is one to show. Settings saved before it existed leave it off.
+                foreach (string id in dialog.SavedKeys)
+                {
+                    CheckBox check;
+                    if (_providerChecks.TryGetValue(id, out check)) check.Checked = true;
+                }
+            }
         }
 
-        private LinkLabel MakeUsageLink(string text, string url)
+        private static LinkLabel MakeLink(string text)
         {
             LinkLabel link = new LinkLabel();
             link.Text = text;
-            link.Tag = url;
             link.AutoSize = true;
             link.LinkBehavior = LinkBehavior.HoverUnderline;
             link.LinkColor = SettingsTheme.Accent;
             link.ActiveLinkColor = SettingsTheme.AccentHover;
             link.VisitedLinkColor = SettingsTheme.Accent;
+            link.DisabledLinkColor = SettingsTheme.Subtle;
             link.Font = SettingsTheme.Font(9F);
+            return link;
+        }
+
+        private LinkLabel MakeUsageLink(string text, string url)
+        {
+            LinkLabel link = MakeLink(text);
+            link.Tag = url;
             link.Margin = new Padding(5, 3, 5, 0);
             link.LinkClicked += delegate(object sender, LinkLabelLinkClickedEventArgs e)
             {
@@ -736,8 +842,9 @@ namespace AiUsage
             {
                 new ProviderDefinition("claude", "Claude"),
                 new ProviderDefinition("codex", "Codex"),
-                new ProviderDefinition("google", "Google Gemini"),
-                new ProviderDefinition("deepseek", "DeepSeek")
+                new ProviderDefinition("google", "Google Antigravity"),
+                new ProviderDefinition("deepseek", "DeepSeek"),
+                new ProviderDefinition("openrouter", "OpenRouter")
             };
         }
 
@@ -764,7 +871,7 @@ namespace AiUsage
                 }
             }
 
-            string[] knownIds = new string[] { "claude", "codex", "google", "deepseek" };
+            string[] knownIds = Preferences.AllIds;
             for (int i = 0; i < knownIds.Length; i++)
             {
                 if (!copy.ContainsKey(knownIds[i]))
@@ -1156,7 +1263,7 @@ namespace AiUsage
             public MeterEditForm(Meter initial)
             {
                 SuspendLayout();
-                Text = initial == null ? "Add manual supplement" : "Edit manual supplement";
+                Text = initial == null ? "Add manual entry" : "Edit manual entry";
                 Name = "MeterEditForm";
                 ClientSize = new Size(600, 474);
                 _initialResetUtc = initial == null ? null : initial.ResetUtc;
@@ -1186,7 +1293,7 @@ namespace AiUsage
                 root.Controls.Add(title, 0, 0);
 
                 root.Controls.Add(MakeFieldLabel("Label"), 0, 1);
-                _labelTextBox = AddField(root, 0, 2, "Supplement label", Padding.Empty);
+                _labelTextBox = AddField(root, 0, 2, "Entry label", Padding.Empty);
                 _labelTextBox.Name = "SupplementLabel";
                 _labelTextBox.Text = initial == null ? String.Empty : NormalizeManualLabel(initial.Label);
 
@@ -1238,7 +1345,7 @@ namespace AiUsage
                 actions.FlowDirection = FlowDirection.RightToLeft;
                 actions.WrapContents = false;
                 actions.Padding = new Padding(0, 7, 0, 0);
-                Button save = MakeButton("Save supplement", true);
+                Button save = MakeButton("Save entry", true);
                 save.Size = new Size(158, 40);
                 save.Click += delegate { ValidateAndBuildResult(); };
                 actions.Controls.Add(save);
@@ -1263,7 +1370,7 @@ namespace AiUsage
 
                 if (label.Length == 0)
                 {
-                    RejectSave(_labelTextBox, "Enter a label for this supplement.");
+                    RejectSave(_labelTextBox, "Enter a label for this entry.");
                     return;
                 }
 
@@ -1299,7 +1406,7 @@ namespace AiUsage
 
             private void RejectSave(Control field, string message)
             {
-                SettingsNotice.Show(this, "Check the supplement", message);
+                SettingsNotice.Show(this, "Check the entry", message);
                 field.Focus();
             }
 

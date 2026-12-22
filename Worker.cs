@@ -28,6 +28,10 @@ namespace AiUsage
             {
                 case "--collect":
                     return args.Length == 1 ? AppState.Collect(directory) : 2;
+                case "--check-update":
+                    return args.Length == 1 ? Updates.Check() : 2;
+                case "--install-update":
+                    return args.Length == 1 ? Updates.Install() : 2;
                 case "--settings":
                     ulong handle = 0;
                     if (args.Length > 2 || (args.Length == 2 && !ulong.TryParse(

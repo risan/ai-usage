@@ -45,6 +45,8 @@ if ($drawSources.Count -eq 0) {
 }
 
 $harnessPath = Join-Path $OutputDirectory 'site-captures.exe'
+$iconScript = Join-Path $OutputDirectory 'site-captures.rc'
+$iconResource = Join-Path $OutputDirectory 'site-captures.res'
 $compilerArguments = @(
     'cc', '-target', 'x86_64-windows-gnu', '-std=c99', '-municode', '-O2', '-g0',
     '-Wno-unused-command-line-argument', '-DUNICODE', '-D_UNICODE',
@@ -53,9 +55,14 @@ $compilerArguments = @(
 foreach ($source in $drawSources) {
     $compilerArguments += $source.FullName
 }
-$compilerArguments += @('-luser32', '-lgdi32', '-lkernel32', '-lmsimg32')
+$compilerArguments += @($iconResource, '-luser32', '-lgdi32', '-lkernel32', '-lmsimg32')
 
 try {
+    Set-Content -LiteralPath $iconScript -Value '1 ICON "AiUsage.ico"' -Encoding ASCII
+    & $ZigPath rc /x /:no-preprocess /i $projectRoot /fo $iconResource $iconScript
+    if ($LASTEXITCODE -ne 0) {
+        throw "Icon resource compilation failed with exit code $LASTEXITCODE."
+    }
     & $ZigPath @compilerArguments
     if ($LASTEXITCODE -ne 0) {
         throw "Native capture helper compilation failed with exit code $LASTEXITCODE."
@@ -101,7 +108,7 @@ try {
     Write-Output "Synthetic fixture: $fixturePath"
 }
 finally {
-    foreach ($buildArtifact in @($harnessPath, [IO.Path]::ChangeExtension($harnessPath, '.pdb'))) {
+    foreach ($buildArtifact in @($harnessPath, $iconScript, $iconResource, [IO.Path]::ChangeExtension($harnessPath, '.pdb'))) {
         if (Test-Path -LiteralPath $buildArtifact -PathType Leaf) {
             Remove-Item -LiteralPath $buildArtifact
         }

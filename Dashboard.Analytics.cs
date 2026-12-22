@@ -364,7 +364,8 @@ namespace AiUsage
             return string.Equals(id, "claude", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(id, "codex", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(id, "google", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(id, "deepseek", StringComparison.OrdinalIgnoreCase);
+                string.Equals(id, "deepseek", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(id, "openrouter", StringComparison.OrdinalIgnoreCase);
         }
 
         private static string ExactNumber(decimal value) { return value.ToString("N0", CultureInfo.CurrentCulture); }

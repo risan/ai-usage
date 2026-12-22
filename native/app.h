@@ -41,7 +41,7 @@ typedef struct Snapshot {
     bool pinned, compact;
     int x, y;
     int providerCount;
-    Provider providers[4];
+    Provider providers[5];
     int rowCount;
     Usage rows[2048];
 } Snapshot;
@@ -50,9 +50,13 @@ typedef struct View {
     bool busy, pinned, compact, failed, groupModels;
     int days, filter, quotaScroll, modelScroll, hover, focus;
     wchar_t modelProvider[24], modelFilter[128];
+    wchar_t update[24];      /* A newer released version, or empty. */
+    const wchar_t *activity; /* Update work in progress, or NULL. */
 } View;
 
 #define NO_POSITION INT_MIN
+
+enum { TITLE_HEIGHT = 36 };
 
 enum {
     ACT_NONE = 0,
@@ -69,6 +73,7 @@ enum {
     ACT_GROUP_PROVIDERS,
     ACT_GROUP_MODELS,
     ACT_CLEAR_MODEL,
+    ACT_UPDATE,
     ACT_PROVIDER = 20,
     ACT_MODEL = 32
 };
@@ -89,9 +94,12 @@ typedef struct Layout {
 /* Layout rectangles use physical pixels. Scroll positions and heights use
    logical pixels. View hover and focus are target indices, or -1. */
 bool load_snapshot(const wchar_t *path, Snapshot *out);
+/* Accepts only major.minor.patch. current packs four 16-bit parts, highest first. */
+bool newer_version(const char *text, unsigned long long current);
 int64_t now_utc(void);
 int local_day(int64_t utc);
 int widget_height(const Snapshot *s);
+void tray_summary(const Snapshot *s, wchar_t *out, size_t size);
 bool select_analytics_model(View *v, const Snapshot *s, int action);
 void draw_dashboard(HDC dc, int width, int height, int dpi, const Snapshot *s,
                     View *v, Layout *layout);

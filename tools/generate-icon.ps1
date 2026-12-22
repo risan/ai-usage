@@ -120,66 +120,93 @@ if (-not (Test-Path -LiteralPath $outputDirectory -PathType Container)) {
     New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
 }
 
-$master = [System.Drawing.Bitmap]::new(1024, 1024, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
-$graphics = [System.Drawing.Graphics]::FromImage($master)
-try {
-    $graphics.Clear([System.Drawing.Color]::Transparent)
-    $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
-    $graphics.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
+# A quota gauge around a spark. Tray sizes get a full-bleed tile, a heavier arc,
+# and a dot, because the spark blurs away below 32 pixels.
+function New-IconMaster {
+    param([bool]$Small)
 
-    $backgroundPath = New-RoundedPath 34 34 956 956 200
-    $backgroundBrush = [System.Drawing.Drawing2D.LinearGradientBrush]::new(
-        [System.Drawing.RectangleF]::new(34, 34, 956, 956),
-        [System.Drawing.Color]::FromArgb(255, 36, 39, 54),
-        [System.Drawing.Color]::FromArgb(255, 16, 17, 22),
-        135.0
-    )
+    $master = [System.Drawing.Bitmap]::new(1024, 1024, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $graphics = [System.Drawing.Graphics]::FromImage($master)
     try {
-        $graphics.FillPath($backgroundBrush, $backgroundPath)
+        $graphics.Clear([System.Drawing.Color]::Transparent)
+        $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+        $graphics.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
+
+        $inset = if ($Small) { 0 } else { 24 }
+        $tile = New-RoundedPath $inset $inset (1024 - 2 * $inset) (1024 - 2 * $inset) 230
+        $brush = [System.Drawing.Drawing2D.LinearGradientBrush]::new(
+            [System.Drawing.Point]::new(0, 0), [System.Drawing.Point]::new(1024, 1024),
+            [System.Drawing.Color]::FromArgb(255, 43, 47, 69),
+            [System.Drawing.Color]::FromArgb(255, 18, 19, 26))
+        $graphics.FillPath($brush, $tile)
+        $brush.Dispose()
+        $tile.Dispose()
+
+        $radius = if ($Small) { 315 } else { 290 }
+        $thickness = if ($Small) { 180 } else { 124 }
+        $bounds = [System.Drawing.RectangleF]::new(512 - $radius, 512 - $radius, 2 * $radius, 2 * $radius)
+        $track = [System.Drawing.Pen]::new([System.Drawing.Color]::FromArgb(255, 69, 75, 102), $thickness)
+        $track.StartCap = $track.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
+        $graphics.DrawArc($track, $bounds, 135, 270)
+        $track.Dispose()
+
+        # GDI+ has no sweep gradient, so step the color along overlapping short arcs.
+        $stops = @(@(255, 157, 128), @(200, 160, 255), @(136, 166, 255))
+        $sweep = 190
+        for ($angle = 0; $angle -lt $sweep; $angle += 2) {
+            $position = $angle / ($sweep - 2) * ($stops.Length - 1)
+            $from = [Math]::Min([int][Math]::Floor($position), $stops.Length - 2)
+            $mix = $position - $from
+            $channels = 0..2 | ForEach-Object {
+                [int]($stops[$from][$_] * (1 - $mix) + $stops[$from + 1][$_] * $mix)
+            }
+            $pen = [System.Drawing.Pen]::new(
+                [System.Drawing.Color]::FromArgb(255, $channels[0], $channels[1], $channels[2]), $thickness)
+            if ($angle -eq 0) { $pen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round }
+            if ($angle -ge $sweep - 2) { $pen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round }
+            $graphics.DrawArc($pen, $bounds, 135 + $angle, 3)
+            $pen.Dispose()
+        }
+
+        if ($Small) {
+            $graphics.FillEllipse([System.Drawing.Brushes]::White, 422, 422, 180, 180)
+        }
+        else {
+            $spark = [System.Drawing.Drawing2D.GraphicsPath]::new()
+            $points = @(@(0, -1), @(1, 0), @(0, 1), @(-1, 0))
+            for ($index = 0; $index -lt 4; $index++) {
+                $start = $points[$index]
+                $end = $points[($index + 1) % 4]
+                $spark.AddBezier(
+                    [single](512 + 165 * $start[0]), [single](512 + 165 * $start[1]),
+                    [single](512 + 30 * $start[0]), [single](512 + 30 * $start[1]),
+                    [single](512 + 30 * $end[0]), [single](512 + 30 * $end[1]),
+                    [single](512 + 165 * $end[0]), [single](512 + 165 * $end[1]))
+            }
+            $graphics.FillPath([System.Drawing.Brushes]::White, $spark)
+            $spark.Dispose()
+        }
     }
     finally {
-        $backgroundBrush.Dispose()
-        $backgroundPath.Dispose()
+        $graphics.Dispose()
     }
-
-    $barX = @(250, 440, 630)
-    $barHeights = @(238, 394, 550)
-    $barWidth = 132
-    $baseline = 748
-    for ($index = 0; $index -lt $barX.Length; $index++) {
-        $x = [single]$barX[$index]
-        $height = [single]$barHeights[$index]
-        $y = [single]($baseline - $height)
-        $barPath = New-RoundedPath $x $y $barWidth $height 47
-        $barBrush = [System.Drawing.Drawing2D.LinearGradientBrush]::new(
-            [System.Drawing.RectangleF]::new($x, $y, $barWidth, $height),
-            [System.Drawing.Color]::FromArgb(255, 186, 194, 255),
-            [System.Drawing.Color]::FromArgb(255, 166, 175, 255),
-            90.0
-        )
-        try {
-            $graphics.FillPath($barBrush, $barPath)
-        }
-        finally {
-            $barBrush.Dispose()
-            $barPath.Dispose()
-        }
-    }
-}
-finally {
-    $graphics.Dispose()
+    return $master
 }
 
 $sizes = @(16, 20, 24, 32, 40, 48, 64, 128, 256)
 $images = [System.Collections.ArrayList]::new()
+$smallMaster = New-IconMaster -Small $true
+$largeMaster = New-IconMaster -Small $false
 try {
     foreach ($size in $sizes) {
+        $master = if ($size -le 24) { $smallMaster } else { $largeMaster }
         [void]$images.Add((ConvertTo-IconImageBytes -Master $master -Size $size))
     }
 }
 finally {
-    $master.Dispose()
+    $smallMaster.Dispose()
+    $largeMaster.Dispose()
 }
 
 $fileStream = [System.IO.FileStream]::new($outputFullPath, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write)

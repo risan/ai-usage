@@ -1,6 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
-  <rect width="40" height="40" rx="9" fill="#271b35"/>
-  <rect x="9" y="21" width="5" height="10" rx="1.25" fill="#ff9d8f"/>
-  <rect x="17.5" y="15" width="5" height="16" rx="1.25" fill="#63dec9"/>
-  <rect x="26" y="9" width="5" height="22" rx="1.25" fill="#a4adff"/>
+  <defs>
+    <linearGradient id="tile" x2="1" y2="1">
+      <stop stop-color="#2b2f45"/>
+      <stop offset="1" stop-color="#12131a"/>
+    </linearGradient>
+    <linearGradient id="quota" x1="10" y1="30" x2="30" y2="14" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ff9d80"/>
+      <stop offset=".5" stop-color="#c8a0ff"/>
+      <stop offset="1" stop-color="#88a6ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="40" height="40" rx="9" fill="url(#tile)"/>
+  <g fill="none" stroke-width="5" stroke-linecap="round">
+    <path d="M11.87 28.13a11.5 11.5 0 1 1 16.26 0" stroke="#454b66"/>
+    <path d="M11.87 28.13a11.5 11.5 0 1 1 18.09-13.12" stroke="url(#quota)"/>
+  </g>
+  <path d="M20 13.5q.9 5.6 6.5 6.5-5.6.9-6.5 6.5-.9-5.6-6.5-6.5 5.6-.9 6.5-6.5z" fill="#fff"/>
 </svg>

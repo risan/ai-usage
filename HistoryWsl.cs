@@ -41,6 +41,10 @@ namespace AiUsage
             Stopped
         }
 
+        private static readonly object ProbeLock = new object();
+        private static DateTime probedUtc;
+        private static Availability probed;
+
         private sealed class WslRow
         {
             public Usage Usage;
@@ -179,7 +183,21 @@ namespace AiUsage
             }
         }
 
+        // Quota and history reads start together and need the same answer.
         private static Availability CheckAvailability()
+        {
+            lock (ProbeLock)
+            {
+                if ((DateTime.UtcNow - probedUtc).Duration() > TimeSpan.FromSeconds(15))
+                {
+                    probed = ProbeAvailability();
+                    probedUtc = DateTime.UtcNow;
+                }
+                return probed;
+            }
+        }
+
+        private static Availability ProbeAvailability()
         {
             string optOut = Environment.GetEnvironmentVariable("AIUSAGE_WSL");
             if (String.Equals((optOut ?? String.Empty).Trim(), "0", StringComparison.OrdinalIgnoreCase))

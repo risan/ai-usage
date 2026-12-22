@@ -24,7 +24,7 @@ typedef struct ModelFixture {
     unsigned load[7];
 } ModelFixture;
 
-static const char *const provider_ids[] = {"claude", "codex", "google", "deepseek"};
+static const char *const provider_ids[] = {"claude", "codex", "google", "deepseek", "openrouter"};
 static SYSTEMTIME fixture_date;
 
 static const struct {
@@ -34,7 +34,8 @@ static const struct {
     {"Claude Code", "Claude subscription quotas", 90},
     {"Codex CLI", "Codex plan quotas and local history", 45},
     {"Antigravity", "Google model-group quotas", 20},
-    {"OpenCode", "DeepSeek API credit balance", 35}
+    {"OpenCode", "DeepSeek API credit balance", 35},
+    {"OpenRouter credits", "OpenRouter credits and key limit", 30}
 };
 
 static const struct {
@@ -49,7 +50,9 @@ static const struct {
     {1, "Weekly", "-", 57, 5920},
     {2, "Gemini Models 5-hour", "-", 73, 205},
     {2, "Gemini Models Weekly", "-", 51, 4470},
-    {3, "Balance", "$18.42 USD", -1, 0}
+    {3, "Balance", "$18.42 USD", -1, 0},
+    {4, "Credits", "$36.80 USD", -1, 0},
+    {4, "Monthly key limit", "-", 64, 13260}
 };
 
 /* Costs follow models with rates in HistoryPricing.cs. Google history is
@@ -268,7 +271,7 @@ int wmain(int argc, wchar_t **argv)
     Snapshot *snapshot = calloc(1, sizeof(*snapshot));
     bool ok = fixture_path && snapshot && write_fixture(fixture_path)
         && load_snapshot(fixture_path, snapshot)
-        && snapshot->providerCount == 4 && snapshot->rowCount == 56;
+        && snapshot->providerCount == 5 && snapshot->rowCount == 56;
     if (ok) {
         wprintf(L"Verified synthetic fixture: %d providers, %d rows\n",
                 snapshot->providerCount, snapshot->rowCount);

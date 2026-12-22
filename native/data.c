@@ -418,3 +418,18 @@ bool load_snapshot(const wchar_t *path, Snapshot *out)
     free(bytes);
     return loaded;
 }
+
+bool newer_version(const char *text, unsigned long long current)
+{
+    unsigned long long version = 0;
+    for (int part = 0; part < 3; ++part) {
+        int value = 0, digits = 0;
+        for (; *text >= '0' && *text <= '9' && digits < 4; ++digits)
+            value = value * 10 + *text++ - '0';
+        if (!digits || *text != (part < 2 ? '.' : '\0'))
+            return false;
+        ++text;
+        version = version << 16 | (unsigned)value;
+    }
+    return version << 16 > current;
+}

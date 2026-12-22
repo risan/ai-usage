@@ -19,10 +19,11 @@ namespace AiUsage
 {
     internal sealed class Preferences
     {
-        internal static readonly string[] AllIds = { "claude", "codex", "google", "deepseek" };
+        internal static readonly string[] AllIds = { "claude", "codex", "google", "deepseek", "openrouter" };
 
         public bool Pinned;
         public bool Compact;
+        public bool CheckUpdates = true;
         public int Interval = 10;
         public string[] EnabledIds = (string[])AllIds.Clone();
         public Dictionary<string, List<Meter>> Manual = new Dictionary<string, List<Meter>>();
@@ -56,17 +57,21 @@ namespace AiUsage
         private bool refreshQueued;
         private bool stopped;
 
+        private static readonly string[] KeyIds = { "deepseek", "openrouter" };
         private static readonly HashSet<string> DiagnosticStatuses = new HashSet<string>
         {
-            "API key required", "Antigravity CLI missing", "App server unavailable", "Balance unavailable",
+            "API key rejected", "API key required", "Access denied", "Antigravity CLI missing", "App server unavailable", "Balance unavailable",
             "CLI unavailable", "Claude status line", "Codex CLI missing", "Codex app-server", "Connection failed",
-            "DeepSeek balance", "Invalid data", "Key unavailable", "Limits unavailable", "OMP in WSL", "Quota unavailable",
+            "DeepSeek balance", "Invalid data", "Key unavailable", "Limits unavailable", "OMP in WSL",
+            "OpenRouter credits", "OpenRouter key", "Quota unavailable",
             "Read failed", "Snapshot expired", "Timed out", "Waiting for status line", "agy usage"
         };
         private static readonly string[] DiagnosticLabels =
         {
             "5-hour", "Weekly", "Gateway spend", "Free resets", "Fable resets", "Extra credits", "Primary", "Secondary", "Quota",
-            "Total balance", "Granted balance", "Top-ups"
+            "Total balance", "Granted balance", "Top-ups", "Granted credits", "Credits", "Key limit", "Daily key limit",
+            "Weekly key limit", "Monthly key limit", "Budget", "Daily budget", "Weekly budget", "Monthly budget",
+            "Free requests", "Spent today", "Spent this month"
         };
 
         internal AppState(string directory) : this(directory, true) { }
@@ -172,6 +177,7 @@ namespace AiUsage
         private static void SetProviderPreferences(XElement root, Preferences prefs)
         {
             root.SetAttributeValue("interval", prefs.Interval);
+            root.SetAttributeValue("updates", prefs.CheckUpdates);
             root.SetElementValue("enabled", null);
             root.SetElementValue("manual", null);
             root.Add(new XElement("enabled", CleanIds(prefs.EnabledIds)
@@ -249,7 +255,7 @@ namespace AiUsage
             }
 
             string[] previousIds = (string[])EnabledIds.Clone();
-            DateTime? previousKeyWriteUtc = ReadKeyWriteTime();
+            DateTime?[] previousKeyWritesUtc = KeyIds.Select(ReadKeyWriteTime).ToArray();
             bool saved;
             using (var dialog = new SettingsForm(preferences))
             {
@@ -276,7 +282,8 @@ namespace AiUsage
                 Publish();
                 ScheduleRefresh();
             }
-            bool keyChanged = EnabledIds.Contains("deepseek") && previousKeyWriteUtc != ReadKeyWriteTime();
+            bool keyChanged = KeyIds.Where((id, i) => EnabledIds.Contains(id) &&
+                previousKeyWritesUtc[i] != ReadKeyWriteTime(id)).Any();
             if (keyChanged || EnabledIds.Except(previousIds).Any())
             {
                 if (Busy)
@@ -286,9 +293,9 @@ namespace AiUsage
             }
         }
 
-        private DateTime? ReadKeyWriteTime()
+        private DateTime? ReadKeyWriteTime(string id)
         {
-            try { return File.GetLastWriteTimeUtc(Path.Combine(directory, "deepseek-key.dpapi")); }
+            try { return File.GetLastWriteTimeUtc(Path.Combine(directory, Connections.KeyFileName(id))); }
             catch (IOException) { return null; }
             catch (UnauthorizedAccessException) { return null; }
         }
@@ -332,8 +339,10 @@ namespace AiUsage
 
         internal static int Collect(string directory)
         {
+            Updates.CleanUp();
             using (var state = new AppState(directory, false))
             {
+                Task updateCheck = state.preferences.CheckUpdates ? Updates.CheckIfDue() : Task.FromResult(true);
                 string[] ids = (string[])state.EnabledIds.Clone();
                 bool publishProgress = !File.Exists(Path.Combine(directory, Worker.DashboardFile));
                 int remaining = ids.Length + 1;
@@ -349,6 +358,7 @@ namespace AiUsage
 
                 state.Stop();
                 bool written = state.WriteDashboard();
+                updateCheck.Wait(TimeSpan.FromSeconds(6));
                 return written && state.cacheVersion == state.writtenCacheVersion ? 0 : 1;
             }
         }
@@ -644,6 +654,7 @@ namespace AiUsage
             prefs.Pinned = ReadBool(root, "pinned", prefs.Pinned);
             prefs.Compact = ReadBool(root, "compact", prefs.Compact);
             prefs.WindowVisible = ReadBool(root, "visible", prefs.WindowVisible);
+            prefs.CheckUpdates = ReadBool(root, "updates", prefs.CheckUpdates);
             prefs.Interval = Math.Max(0, ReadInt(root, "interval") ?? prefs.Interval);
             int? x = ReadInt(root, "x");
             int? y = ReadInt(root, "y");
@@ -756,7 +767,7 @@ namespace AiUsage
             return WriteAtomically(directory, file, temp => root.Save(temp));
         }
 
-        private static bool WriteAtomically(string directory, string file, Action<string> write)
+        internal static bool WriteAtomically(string directory, string file, Action<string> write)
         {
             string path = Path.Combine(directory, file);
             string temp = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".tmp");

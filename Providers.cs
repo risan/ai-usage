@@ -4,10 +4,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-using System.Net;
-using System.Net.Http;
-using System.Net.Http.Headers;
-using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
@@ -21,18 +17,6 @@ namespace AiUsage
         private const int MaxPayload = 256 * 1024;
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
         private static readonly DateTime Epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        private static readonly Lazy<HttpClient> BalanceClient = new Lazy<HttpClient>(() =>
-            new HttpClient(new HttpClientHandler
-            {
-                // The standalone Framework build can otherwise use legacy TLS defaults.
-                SslProtocols = SslProtocols.Tls12,
-                AllowAutoRedirect = false,
-                UseCookies = false
-            })
-            {
-                Timeout = TimeSpan.FromMilliseconds(CommandTimeoutMs),
-                MaxResponseContentBufferSize = MaxPayload
-            });
 
         public static ProviderResult Read(string id)
         {
@@ -51,9 +35,10 @@ namespace AiUsage
                     case "google": ReadGoogle(result); break;
                     case "claude": ReadClaude(result); break;
                     case "deepseek": ReadDeepSeek(result); break;
+                    case "openrouter": ReadOpenRouter(result); break;
                     default:
                         result.Status = "Unknown provider";
-                        result.Detail = "Use claude, codex, google or deepseek.";
+                        result.Detail = "Use claude, codex, google, deepseek or openrouter.";
                         break;
                 }
             }
@@ -90,7 +75,7 @@ namespace AiUsage
             catch (CryptographicException)
             {
                 result.Status = "Key unavailable";
-                result.Detail = "Windows could not decrypt the saved DeepSeek API key.";
+                result.Detail = "Windows could not decrypt the saved API key.";
             }
 
             result.Success = result.Meters.Count > 0;
@@ -280,163 +265,6 @@ namespace AiUsage
             }
         }
 
-        private static void ReadDeepSeek(ProviderResult result)
-        {
-            string key = Environment.GetEnvironmentVariable("DEEPSEEK_API_KEY");
-            if (string.IsNullOrWhiteSpace(key)) key = Connections.ReadDeepSeekKey();
-            if (string.IsNullOrWhiteSpace(key))
-            {
-                result.Status = "API key required";
-                result.Detail = "Set DEEPSEEK_API_KEY or add a DeepSeek API key in the app’s connection settings.";
-                return;
-            }
-
-            try
-            {
-                using (var request = new HttpRequestMessage(HttpMethod.Get, "https://api.deepseek.com/user/balance"))
-                {
-                    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key.Trim());
-                    using (HttpResponseMessage response = BalanceClient.Value.SendAsync(request).GetAwaiter().GetResult())
-                    {
-                        if (!response.IsSuccessStatusCode)
-                        {
-                            SetDeepSeekResponseFailure(result, response.StatusCode);
-                            return;
-                        }
-
-                        AddDeepSeekMeters(result, Parse(response.Content.ReadAsStringAsync().GetAwaiter().GetResult()));
-                    }
-                }
-            }
-            catch (TaskCanceledException)
-            {
-                SetDeepSeekTransportFailure(result, WebExceptionStatus.Timeout);
-                return;
-            }
-            catch (HttpRequestException failure)
-            {
-                SetDeepSeekRequestFailure(result, failure);
-                return;
-            }
-            catch (SystemException failure)
-            {
-                // Older Framework releases can either lack the setter or throw when it is used.
-                if (!(failure is MissingMethodException) && !(failure is PlatformNotSupportedException)) throw;
-                result.Status = "TLS unavailable";
-                result.Detail = "The DeepSeek balance client requires .NET Framework 4.7.2 or later. Update .NET Framework and try again.";
-                return;
-            }
-            if (result.Meters.Count == 0)
-            {
-                result.Status = "Balance unavailable";
-                result.Detail = "DeepSeek did not return a recognized balance.";
-            }
-        }
-
-        private static void SetDeepSeekRequestFailure(ProviderResult result, HttpRequestException failure)
-        {
-            for (Exception cause = failure.InnerException; cause != null; cause = cause.InnerException)
-            {
-                var webFailure = cause as WebException;
-                if (webFailure == null) continue;
-
-                var response = webFailure.Response as HttpWebResponse;
-                if (response != null && webFailure.Status == WebExceptionStatus.ProtocolError)
-                    SetDeepSeekResponseFailure(result, response.StatusCode);
-                else
-                    SetDeepSeekTransportFailure(result, webFailure.Status);
-                return;
-            }
-
-            SetDeepSeekTransportFailure(result, WebExceptionStatus.UnknownError);
-        }
-
-        private static void SetDeepSeekTransportFailure(ProviderResult result, WebExceptionStatus status)
-        {
-            result.Status = "Connection failed";
-            switch (status)
-            {
-                case WebExceptionStatus.TrustFailure:
-                    result.Status = "Certificate rejected";
-                    result.Detail = "Windows could not verify DeepSeek's certificate. Check the Windows date, time, and certificate trust.";
-                    break;
-                case WebExceptionStatus.SecureChannelFailure:
-                    result.Status = "TLS connection failed";
-                    result.Detail = "Windows could not negotiate TLS 1.2 with DeepSeek. Check Windows updates and whether a proxy blocks TLS.";
-                    break;
-                case WebExceptionStatus.Timeout:
-                    result.Status = "Timed out";
-                    result.Detail = "The DeepSeek balance request exceeded eight seconds. Check your connection and try again.";
-                    break;
-                case WebExceptionStatus.NameResolutionFailure:
-                    result.Detail = "Windows could not resolve api.deepseek.com. Check your network and DNS settings.";
-                    break;
-                case WebExceptionStatus.ProxyNameResolutionFailure:
-                    result.Detail = "Windows could not resolve the network proxy. Check your Windows proxy settings.";
-                    break;
-                default:
-                    result.Detail = "Could not reach api.deepseek.com. Check your internet connection and any proxy or firewall.";
-                    break;
-            }
-        }
-
-        private static void SetDeepSeekResponseFailure(ProviderResult result, HttpStatusCode status)
-        {
-            switch (status)
-            {
-                case HttpStatusCode.Unauthorized:
-                    result.Status = "API key rejected";
-                    result.Detail = "DeepSeek rejected the API key (HTTP 401). Check the key in Connections or DEEPSEEK_API_KEY if set.";
-                    return;
-                case HttpStatusCode.Forbidden:
-                    result.Status = "Access denied";
-                    result.Detail = "DeepSeek denied balance access (HTTP 403). Check your DeepSeek account and API key access.";
-                    return;
-                case HttpStatusCode.ProxyAuthenticationRequired:
-                    result.Status = "Proxy sign-in required";
-                    result.Detail = "The network proxy requires authentication (HTTP 407). Check your Windows proxy settings.";
-                    return;
-                case HttpStatusCode.RequestTimeout:
-                case HttpStatusCode.GatewayTimeout:
-                    result.Status = "Timed out";
-                    result.Detail = "The balance endpoint returned HTTP " + ((int)status).ToString(Invariant) + ". Try again shortly.";
-                    return;
-            }
-
-            result.Status = "Balance unavailable";
-            result.Detail = "The DeepSeek balance endpoint returned HTTP " + ((int)status).ToString(Invariant) + ".";
-            if ((int)status == 429 || (int)status >= 500) result.Detail += " Try again shortly.";
-        }
-
-        private static void AddDeepSeekMeters(ProviderResult result, IDictionary<string, object> reply)
-        {
-            result.Status = "DeepSeek balance";
-            result.Detail = "Current API balance. The balance endpoint reports unexpired grants in aggregate.";
-            if (Member(reply, "is_available") is bool && !True(Member(reply, "is_available")))
-            {
-                result.Detail += " DeepSeek reports insufficient balance for API calls.";
-            }
-            foreach (object item in ArrayItems(Member(reply, "balance_infos")))
-            {
-                var balance = Map(item);
-                string currency = Str(Member(balance, "currency"));
-                if (currency != "USD" && currency != "CNY") continue;
-                AddBalance(result, balance, "total_balance", "Total balance", currency);
-                AddBalance(result, balance, "granted_balance", "Granted balance", currency);
-                AddBalance(result, balance, "topped_up_balance", "Top-ups", currency);
-            }
-        }
-
-        private static void AddBalance(ProviderResult result, IDictionary<string, object> data,
-            string key, string label, string currency)
-        {
-            decimal value;
-            if (decimal.TryParse(Str(Member(data, key)), NumberStyles.Number, Invariant, out value))
-            {
-                AddMeter(result, label, value.ToString("0.00########", Invariant) + " " + currency, null, null);
-            }
-        }
-
         private static Process RunCommand(string executable, string arguments)
         {
             var start = new ProcessStartInfo(executable, arguments)
@@ -449,7 +277,7 @@ namespace AiUsage
                 RedirectStandardError = true,
                 StandardOutputEncoding = Encoding.UTF8
             };
-            start.EnvironmentVariables.Remove("DEEPSEEK_API_KEY");
+            RemoveKeys(start);
             Process process = Process.Start(start);
             process.BeginErrorReadLine();
             return process;

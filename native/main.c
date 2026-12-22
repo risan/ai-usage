@@ -4,13 +4,17 @@
 
 #include <commctrl.h>
 #include <shellapi.h>
+#include <stdio.h>
 #include <windowsx.h>
 
 enum {
     WM_TRAY = WM_APP + 1,
-    ID_SHOW = 1, ID_REFRESH, ID_SETTINGS, ID_EXIT,
+    ID_SHOW = 1, ID_REFRESH, ID_UPDATE, ID_SETTINGS, ID_EXIT,
     TIMER_CLOCK = 1, TIMER_REFRESH, TIMER_TIP, TIMER_TRAY,
-    JOB_COLLECT = 1, JOB_SETTINGS
+    /* Flags, so several can wait for the running job. Higher values go first. */
+    JOB_COLLECT = 1, JOB_CHECK = 2, JOB_INSTALL = 4,
+    /* Exit codes from Updates.cs. */
+    UPDATE_NOT_WRITABLE = 3, UPDATE_CURRENT = 4
 };
 
 static const wchar_t window_class[] = L"AiUsage.Native.Dashboard";
@@ -30,13 +34,15 @@ static struct {
     POINT position, pointer;
     int pressed;
     bool tracking, tip_visible, tray_added;
-    bool settings_queued, exit_queued, pin_pending, restore_snapshot_view;
+    bool exit_queued, relaunch, pin_pending, restore_snapshot_view;
     ULONGLONG refresh_due;
     wchar_t directory[1024], snapshot_path[1024], state_path[1024], temp_path[1024];
+    wchar_t update_path[1024];
+    ULONGLONG version;
     wchar_t tip[ARRAYSIZE(layout.targets[0].tip)];
     TOOLINFOW tool;
-    HANDLE thread;
-    int job;
+    HANDLE thread, settings;
+    int job, queued;
     wchar_t view_args[96];
     bool settings_invoked;
 } app = { .dpi = 96, .position = { NO_POSITION, NO_POSITION } };
@@ -68,6 +74,41 @@ static void init_paths(void)
     wcscat(app.state_path, L"\\dashboard.view");
     wcscpy(app.temp_path, app.state_path);
     wcscat(app.temp_path, L".tmp");
+    wcscpy(app.update_path, app.directory);
+    wcscat(app.update_path, L"\\update.txt");
+}
+
+static ULONGLONG own_version(void)
+{
+    /* VS_FIXEDFILEINFO follows a fixed header, the key, and padding to 40 bytes. */
+    HRSRC resource = FindResourceW(NULL, MAKEINTRESOURCEW(1), (LPCWSTR)RT_VERSION);
+    HGLOBAL data = resource ? LoadResource(NULL, resource) : NULL;
+    const BYTE *bytes = data ? LockResource(data) : NULL;
+    if (!bytes || SizeofResource(NULL, resource) < 40 + sizeof(VS_FIXEDFILEINFO)) return 0;
+    const VS_FIXEDFILEINFO *info = (const VS_FIXEDFILEINFO *)(bytes + 40);
+    if (info->dwSignature != 0xFEEF04BD) return 0;
+    return (ULONGLONG)info->dwFileVersionMS << 32 | info->dwFileVersionLS;
+}
+
+static void version_text(wchar_t *out)
+{
+    wsprintfW(out, L"%d.%d.%d", (int)(app.version >> 48), (int)(app.version >> 32 & 0xffff),
+              (int)(app.version >> 16 & 0xffff));
+}
+
+static void read_update(void)
+{
+    view.update[0] = 0;
+    if (!app.version || !app.update_path[0]) return;
+    HANDLE file = CreateFileW(app.update_path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,
+                              NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE) return;
+    char text[ARRAYSIZE(view.update)] = "";
+    DWORD bytes;
+    BOOL read = ReadFile(file, text, sizeof(text) - 1, &bytes, NULL);
+    CloseHandle(file);
+    if (read && newer_version(text, app.version))
+        MultiByteToWideChar(CP_UTF8, 0, text, -1, view.update, ARRAYSIZE(view.update));
 }
 
 /* This state takes precedence over the view settings in a cached snapshot. */
@@ -330,35 +371,84 @@ static void schedule_refresh(void)
     }
 }
 
-static DWORD WINAPI worker_thread(void *unused)
+static NOTIFYICONDATAW tray_icon(void)
+{
+    NOTIFYICONDATAW tray = { .cbSize = sizeof(tray), .hWnd = app.window, .uID = 1,
+                             .uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP,
+                             .uCallbackMessage = WM_TRAY, .hIcon = app.small_icon };
+    tray_summary(&snapshot, tray.szTip, ARRAYSIZE(tray.szTip));
+    return tray;
+}
+
+static void add_tray(void)
+{
+    NOTIFYICONDATAW tray = tray_icon();
+    app.tray_added = Shell_NotifyIconW(NIM_ADD, &tray) != FALSE;
+    if (app.tray_added) KillTimer(app.window, TIMER_TRAY);
+    else SetTimer(app.window, TIMER_TRAY, 5000, NULL);
+}
+
+static void update_tray(void)
+{
+    NOTIFYICONDATAW tray = tray_icon();
+    if (app.tray_added) Shell_NotifyIconW(NIM_MODIFY, &tray);
+}
+
+static DWORD WINAPI worker_thread(void *args)
+{
+    return (DWORD)run_worker(args, NULL);
+}
+
+static DWORD WINAPI settings_thread(void *unused)
 {
     (void)unused;
-    if (app.job == JOB_COLLECT) return (DWORD)run_worker(L"--collect", NULL);
     int result = run_worker(app.view_args, NULL);
     if (result != 0) return (DWORD)result;
     app.settings_invoked = true;
     return (DWORD)run_worker(L"--settings", app.window);
 }
 
-static bool start_worker(int job)
+static int message(const wchar_t *text, UINT type)
 {
-    app.job = job;
-    app.settings_invoked = false;
-    app.thread = CreateThread(NULL, 0, worker_thread, NULL, 0, NULL);
-    if (!app.thread) return false;
-    KillTimer(app.window, TIMER_REFRESH);
-    return true;
+    return MessageBoxW(app.window, text, L"AiUsage", type);
+}
+
+static int pending_jobs(void)
+{
+    return app.queued | (app.thread ? app.job : 0);
+}
+
+static void show_jobs(void)
+{
+    int jobs = pending_jobs();
+    view.busy = app.thread && app.job == JOB_COLLECT;
+    view.activity = jobs & JOB_INSTALL ? L"Installing update…"
+                  : jobs & JOB_CHECK ? L"Checking for updates…" : NULL;
+    redraw();
+}
+
+static void start_job(int job)
+{
+    if (app.thread) {
+        app.queued |= job;
+    } else {
+        const wchar_t *args = job == JOB_INSTALL ? L"--install-update"
+                            : job == JOB_CHECK ? L"--check-update" : L"--collect";
+        app.job = job;
+        app.thread = CreateThread(NULL, 0, worker_thread, (void *)args, 0, NULL);
+        if (app.thread) {
+            KillTimer(app.window, TIMER_REFRESH);
+        } else {
+            view.failed = view.failed || job == JOB_COLLECT;
+            schedule_refresh();
+        }
+    }
+    show_jobs();
 }
 
 static void start_refresh(void)
 {
-    if (app.thread) return;
-    view.busy = start_worker(JOB_COLLECT);
-    if (!view.busy) {
-        view.failed = true;
-        schedule_refresh();
-    }
-    redraw();
+    if (!app.thread) start_job(JOB_COLLECT);
 }
 
 static void show_window(void)
@@ -377,71 +467,130 @@ static void hide_window(void)
 static void open_settings(void)
 {
     show_window();
-    if (app.thread) {
-        if (app.job == JOB_COLLECT) app.settings_queued = true;
-        return;
-    }
+    /* A dialog is already open, or an update is about to restart the app. */
+    if (!IsWindowEnabled(app.window) || (pending_jobs() & JOB_INSTALL)) return;
     stop_tip();
     wsprintfW(app.view_args, L"--view %d %d %d %d", (int)view.pinned, (int)view.compact,
               (int)app.position.x, (int)app.position.y);
     EnableWindow(app.window, FALSE);
-    if (!start_worker(JOB_SETTINGS)) {
+    app.settings_invoked = false;
+    app.settings = CreateThread(NULL, 0, settings_thread, NULL, 0, NULL);
+    if (!app.settings) {
         EnableWindow(app.window, TRUE);
-        schedule_refresh();
-        MessageBoxW(app.window, L"Settings could not be started.", L"AI Usage", MB_OK | MB_ICONERROR);
+        message(L"Settings could not be started.", MB_OK | MB_ICONERROR);
     }
+}
+
+static void settings_finished(void)
+{
+    DWORD code = 1;
+    GetExitCodeThread(app.settings, &code);
+    CloseHandle(app.settings);
+    app.settings = NULL;
+    bool invoked = app.settings_invoked;
+    EnableWindow(app.window, TRUE);
+    if (invoked && code == 0) {
+        app.pin_pending = true;
+        save_view();
+    }
+    if (app.exit_queued) {
+        DestroyWindow(app.window);
+        return;
+    }
+    /* A refresh that is still running may have read the old settings, so queue another. */
+    start_job(JOB_COLLECT);
+    if (code != 0)
+        message(invoked ? L"Settings could not be opened or saved."
+                        : L"Window preferences could not be shared with Settings.", MB_OK | MB_ICONERROR);
+}
+
+static void offer_update(void)
+{
+    if (!view.update[0] || !IsWindowEnabled(app.window) || (pending_jobs() & JOB_INSTALL)) return;
+    stop_tip();
+    wchar_t current[24], text[320];
+    version_text(current);
+    wsprintfW(text, L"Install AiUsage %ls?\n\nYou have %ls. AiUsage will download the new version from "
+              L"GitHub, verify its SHA-256 digest, and restart.", view.update, current);
+    if (message(text, MB_YESNO | MB_ICONQUESTION) == IDYES) start_job(JOB_INSTALL);
+}
+
+static void check_finished(DWORD code)
+{
+    wchar_t current[24], text[96];
+    if (code != 0) {
+        message(L"GitHub could not be reached. Check your connection and try again.", MB_OK | MB_ICONWARNING);
+    } else if (view.update[0]) {
+        offer_update();
+    } else {
+        version_text(current);
+        wsprintfW(text, L"AiUsage %ls is the latest version.", current);
+        message(text, MB_OK | MB_ICONINFORMATION);
+    }
+}
+
+static void install_failed(DWORD code)
+{
+    if (code == UPDATE_CURRENT) {
+        message(L"The latest version is already installed. Restart AiUsage to use it.", MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    const wchar_t *text = code == UPDATE_NOT_WRITABLE
+        ? L"AiUsage can't write to its own folder, so it could not update itself.\n\nOpen the download page?"
+        : L"The update could not be downloaded and verified. Your current version is unchanged.\n\n"
+          L"Open the download page?";
+    if (message(text, MB_YESNO | MB_ICONWARNING) == IDYES)
+        ShellExecuteW(app.window, L"open", L"https://github.com/risan/ai-usage/releases/latest",
+                      NULL, NULL, SW_SHOWNORMAL);
+}
+
+static void collect_finished(DWORD code)
+{
+    view.failed = code != 0 || !load_latest();
+    if (view.failed) return;
+    if (app.restore_snapshot_view) {
+        view.pinned = snapshot.pinned;
+        view.compact = snapshot.compact;
+        app.position = (POINT){ snapshot.x, snapshot.y };
+        if (!IsIconic(app.window)) place_window(initial_bounds());
+        app.restore_snapshot_view = false;
+        apply_pin();
+    } else if (app.pin_pending && !(app.queued & JOB_COLLECT)) {
+        view.pinned = snapshot.pinned;
+        app.pin_pending = false;
+        apply_pin();
+        save_view();
+    }
+    update_bounds(false);
+    update_tray();
 }
 
 static void worker_finished(void)
 {
     DWORD code = 1;
+    int job = app.job;
     GetExitCodeThread(app.thread, &code);
     CloseHandle(app.thread);
     app.thread = NULL;
-    if (app.job == JOB_SETTINGS) {
-        bool invoked = app.settings_invoked;
-        EnableWindow(app.window, TRUE);
-        if (invoked && code == 0) {
-            app.pin_pending = true;
-            save_view();
-        }
-        if (app.exit_queued) {
-            DestroyWindow(app.window);
-            return;
-        }
-        start_refresh();
-        if (code != 0)
-            MessageBoxW(app.window, invoked ? L"Settings could not be opened or saved."
-                                            : L"Window preferences could not be shared with Settings.",
-                        L"AI Usage", MB_OK | MB_ICONERROR);
+    if (job == JOB_COLLECT) collect_finished(code);
+    if (job == JOB_INSTALL && (code == 0 || app.exit_queued)) {
+        app.relaunch = !app.exit_queued;
+        DestroyWindow(app.window);
         return;
     }
 
-    view.busy = false;
-    view.failed = code != 0 || !load_latest();
-    if (!view.failed) {
-        if (app.restore_snapshot_view) {
-            view.pinned = snapshot.pinned;
-            view.compact = snapshot.compact;
-            app.position = (POINT){ snapshot.x, snapshot.y };
-            if (!IsIconic(app.window)) place_window(initial_bounds());
-            app.restore_snapshot_view = false;
-            apply_pin();
-        } else if (app.pin_pending) {
-            view.pinned = snapshot.pinned;
-            app.pin_pending = false;
-            apply_pin();
-            save_view();
-        }
-        update_bounds(false);
-    }
-    redraw();
-    if (app.settings_queued) {
-        app.settings_queued = false;
-        open_settings();
+    read_update();
+    int next = JOB_INSTALL;
+    while (next && !(app.queued & next)) next >>= 1;
+    app.queued &= ~next;
+    if (next) {
+        start_job(next);
     } else {
         schedule_refresh();
+        show_jobs();
     }
+    if (job == JOB_CHECK) check_finished(code);
+    if (job == JOB_INSTALL) install_failed(code);
 }
 
 static bool scroll_at(POINT point, int delta, bool page)
@@ -511,6 +660,7 @@ static void activate(int action)
         redraw();
         break;
     case ACT_SETTINGS: open_settings(); break;
+    case ACT_UPDATE: offer_update(); break;
     case ACT_MINIMIZE: ShowWindow(app.window, SW_MINIMIZE); break;
     case ACT_HIDE: hide_window(); break;
     case ACT_ALL:
@@ -566,7 +716,7 @@ static LRESULT nonclient_hit(HWND window, LPARAM param)
             return left ? HTBOTTOMLEFT : right ? HTBOTTOMRIGHT : HTBOTTOM;
         if (left || right) return left ? HTLEFT : HTRIGHT;
     }
-    if (point.y < px(48) && hit_test(point, false) < 0) return HTCAPTION;
+    if (point.y < px(TITLE_HEIGHT) && hit_test(point, false) < 0) return HTCAPTION;
     return HTCLIENT;
 }
 
@@ -589,24 +739,18 @@ static void paint(HWND window)
     EndPaint(window, &paint);
 }
 
-static void add_tray(void)
-{
-    NOTIFYICONDATAW tray = { .cbSize = sizeof(tray), .hWnd = app.window, .uID = 1,
-                             .uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP,
-                             .uCallbackMessage = WM_TRAY, .hIcon = app.small_icon,
-                             .szTip = L"AI Usage" };
-    app.tray_added = Shell_NotifyIconW(NIM_ADD, &tray) != FALSE;
-    if (app.tray_added) KillTimer(app.window, TIMER_TRAY);
-    else SetTimer(app.window, TIMER_TRAY, 5000, NULL);
-}
-
 static void tray_menu(void)
 {
     HMENU menu = CreatePopupMenu();
     if (!menu) return;
-    AppendMenuW(menu, MF_STRING, ID_SHOW, L"Show");
-    AppendMenuW(menu, MF_STRING, ID_REFRESH, L"Refresh");
+    wchar_t update[64] = L"Check for updates…";
+    if (view.update[0]) wsprintfW(update, L"Update to %ls…", view.update);
+    bool updating = (pending_jobs() & (JOB_CHECK | JOB_INSTALL)) != 0;
+    AppendMenuW(menu, MF_STRING, ID_SHOW, L"Open");
+    SetMenuDefaultItem(menu, ID_SHOW, FALSE);
+    AppendMenuW(menu, MF_STRING, ID_REFRESH, L"Refresh now");
     AppendMenuW(menu, MF_STRING, ID_SETTINGS, L"Settings");
+    AppendMenuW(menu, updating || !IsWindowEnabled(app.window) ? MF_GRAYED : MF_STRING, ID_UPDATE, update);
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
     AppendMenuW(menu, MF_STRING, ID_EXIT, L"Exit");
     POINT cursor = { 0, 0 };
@@ -619,9 +763,15 @@ static void tray_menu(void)
     switch (command) {
     case ID_SHOW: show_window(); break;
     case ID_REFRESH: start_refresh(); break;
+    case ID_UPDATE:
+        show_window();
+        if (view.update[0]) offer_update();
+        else start_job(JOB_CHECK);
+        break;
     case ID_SETTINGS: open_settings(); break;
     case ID_EXIT:
-        if (app.thread && app.job == JOB_SETTINGS) app.exit_queued = true;
+        /* Never stop the installer while it swaps the executable. */
+        if (app.settings || (app.thread && app.job == JOB_INSTALL)) app.exit_queued = true;
         else DestroyWindow(app.window);
         break;
     }
@@ -775,7 +925,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM wp, LPARAM lp)
         }
         return 0;
     case WM_TRAY:
-        if (lp == WM_LBUTTONDBLCLK) show_window();
+        if (lp == WM_LBUTTONUP) show_window();
         else if (lp == WM_RBUTTONUP || lp == WM_CONTEXTMENU) tray_menu();
         return 0;
     case WM_CLOSE: hide_window(); return 0;
@@ -813,7 +963,7 @@ static bool create_dashboard(HINSTANCE instance)
     RECT r = initial_bounds();
     app.position = (POINT){ r.left, r.top };
     DWORD ex = WS_EX_APPWINDOW | (view.pinned ? WS_EX_TOPMOST : 0);
-    app.window = CreateWindowExW(ex, window_class, L"AI Usage",
+    app.window = CreateWindowExW(ex, window_class, L"AiUsage",
                                  WS_POPUP | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX,
                                  r.left, r.top, r.right - r.left, r.bottom - r.top,
                                  NULL, NULL, instance, NULL);
@@ -828,13 +978,17 @@ static bool create_dashboard(HINSTANCE instance)
 static int message_loop(HANDLE show)
 {
     for (;;) {
-        HANDLE handles[] = { show, app.thread };
-        DWORD count = app.thread ? 2 : 1;
+        HANDLE handles[3] = { show };
+        DWORD count = 1;
+        if (app.thread) handles[count++] = app.thread;
+        if (app.settings) handles[count++] = app.settings;
         DWORD ready = MsgWaitForMultipleObjectsEx(count, handles, INFINITE, QS_ALLINPUT,
                                                    MWMO_INPUTAVAILABLE);
         if (ready == WAIT_OBJECT_0) show_window();
-        else if (count == 2 && ready == WAIT_OBJECT_0 + 1) worker_finished();
-        else if (ready != WAIT_OBJECT_0 + count) return 1;
+        else if (ready < WAIT_OBJECT_0 + count) {
+            if (handles[ready - WAIT_OBJECT_0] == app.thread) worker_finished();
+            else settings_finished();
+        } else if (ready != WAIT_OBJECT_0 + count) return 1;
         MSG msg;
         while (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE)) {
             if (msg.message == WM_QUIT) return (int)msg.wParam;
@@ -842,6 +996,22 @@ static int message_loop(HANDLE show)
             DispatchMessageW(&msg);
         }
     }
+}
+
+/* The installer keeps the path and replaces the file behind it. */
+static bool relaunch(void)
+{
+    wchar_t path[1024], command[1028];
+    DWORD length = GetModuleFileNameW(NULL, path, ARRAYSIZE(path));
+    if (!length || length >= ARRAYSIZE(path)) return false;
+    swprintf(command, ARRAYSIZE(command), L"\"%ls\"", path);
+    STARTUPINFOW startup = { .cb = sizeof(startup) };
+    PROCESS_INFORMATION process;
+    if (!CreateProcessW(path, command, NULL, NULL, FALSE, 0, NULL, NULL, &startup, &process)) return false;
+    AllowSetForegroundWindow(process.dwProcessId);
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    return true;
 }
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show_cmd)
@@ -886,6 +1056,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
     snapshot.interval = 10;
     bool loaded = false;
     init_paths();
+    app.version = own_version();
+    read_update();
     if (load_latest()) {
         view.pinned = snapshot.pinned;
         view.compact = snapshot.compact;
@@ -895,10 +1067,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
     app.restore_snapshot_view = !read_view() && !loaded;
     int result = 1;
     if (create_dashboard(instance)) result = message_loop(show);
-    else MessageBoxW(NULL, L"The dashboard window could not be opened.", L"AI Usage",
+    else MessageBoxW(NULL, L"The dashboard window could not be opened.", L"AiUsage",
                      MB_OK | MB_ICONERROR);
     if (app.thread) CloseHandle(app.thread);
+    if (app.settings) CloseHandle(app.settings);
     CloseHandle(mutex);
     CloseHandle(show);
+    if (app.relaunch && !relaunch())
+        MessageBoxW(NULL, L"The update is installed. Open AiUsage again to use it.", L"AiUsage",
+                    MB_OK | MB_ICONINFORMATION);
     return result;
 }

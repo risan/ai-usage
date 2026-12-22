@@ -52,6 +52,7 @@ namespace AiUsage
 
         private static readonly Dictionary<string, TokenRate> ClaudeRates = new Dictionary<string, TokenRate>(StringComparer.Ordinal)
         {
+            { "claude-opus-5-6", new TokenRate(4, 20, .20, 5) },
             { "claude-opus-5-5", new TokenRate(4, 20, .20, 5) },
             { "claude-opus-5", new TokenRate(5, 25, .50, 6.25) },
             { "claude-opus-4-8", new TokenRate(5, 25, .50, 6.25) },
@@ -60,6 +61,7 @@ namespace AiUsage
             { "claude-opus-4-5", new TokenRate(5, 25, .50, 6.25) },
             { "claude-opus-4-1", new TokenRate(15, 75, 1.50, 18.75) },
             { "claude-opus-4", new TokenRate(15, 75, 1.50, 18.75) },
+            { "claude-sonnet-5-6", new TokenRate(2, 10, .10, 2.50) },
             { "claude-sonnet-5-5", new TokenRate(2, 10, .10, 2.50) },
             { "claude-sonnet-5", new TokenRate(2, 10, .20, 2.50) },
             { "claude-sonnet-4-6", new TokenRate(3, 15, .30, 3.75) },

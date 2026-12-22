@@ -64,9 +64,10 @@ static BOOL view_arguments(const wchar_t *args)
     return *args == L'\0';
 }
 
-static BOOL background_read(const wchar_t *args)
+static BOOL background_job(const wchar_t *args)
 {
-    return wcscmp(args, L"--diagnose") == 0 || wcscmp(args, L"--collect") == 0;
+    return wcscmp(args, L"--diagnose") == 0 || wcscmp(args, L"--collect") == 0 ||
+           wcscmp(args, L"--check-update") == 0 || wcscmp(args, L"--install-update") == 0;
 }
 
 static DWORD worker_timeout(const wchar_t *args)
@@ -76,7 +77,7 @@ static DWORD worker_timeout(const wchar_t *args)
     if (wcscmp(args, L"--claude-status") == 0 ||
         (wcsncmp(args, L"--view ", 7) == 0 && view_arguments(args + 6)))
         return 15000;
-    if (background_read(args))
+    if (background_job(args))
         return 240000; /* WSL history can take up to three minutes. */
     return 0;
 }
@@ -486,7 +487,7 @@ int run_worker(const wchar_t *args, HWND owner)
     PROCESS_INFORMATION process;
     BOOL started = FALSE;
     if (count >= 0 && environment && (settings || job) && (!redirect || redirect_streams(&startup))) {
-        const BOOL isolate = background_read(args);
+        const BOOL isolate = background_job(args);
         if (isolate)
             prepare_worker_desktop(&desktop);
         /* SW_HIDE only covers the worker. Never let provider descendants

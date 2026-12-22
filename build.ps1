@@ -87,6 +87,11 @@ catch [IO.IOException] {
 function Publish-Executable {
     param([string]$Source, [string]$Destination)
 
+    # Replacing a running executable leaves its old image behind until it exits.
+    Get-ChildItem -LiteralPath (Split-Path -Parent $Destination) -File -Force |
+        Where-Object { $_.Name -like ((Split-Path -Leaf $Destination) + '~RF*.TMP') } |
+        Remove-Item -Force -ErrorAction SilentlyContinue
+
     if ([IO.File]::Exists($Destination)) {
         [IO.File]::Replace($Source, $Destination, [NullString]::Value)
     }

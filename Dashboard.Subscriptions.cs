@@ -18,6 +18,7 @@ namespace AiUsage
                 case "codex": return "Codex";
                 case "google": return "Google";
                 case "deepseek": return "DeepSeek";
+                case "openrouter": return "OpenRouter";
                 default: return string.IsNullOrWhiteSpace(id) ? "Unknown provider" : id;
             }
         }
@@ -29,6 +30,7 @@ namespace AiUsage
                 case "claude": return Color.FromArgb(248, 171, 139);
                 case "google": return Color.FromArgb(129, 169, 255);
                 case "deepseek": return Color.FromArgb(186, 161, 249);
+                case "openrouter": return Color.FromArgb(111, 210, 190);
                 default: return Mint;
             }
         }
@@ -344,6 +346,10 @@ namespace AiUsage
                         g.DrawBezier(pen, x - 7, y - 0.5f, x - 4, y + 6, x + 3, y + 5.5f, x + 6.5f, y - 4);
                         g.DrawBezier(pen, x - 7, y - 0.5f, x - 3, y - 4, x + 1.8f, y - 3, x + 3, y + 0.5f);
                         g.FillEllipse(brush, x - 3, y - 1.1f, 1.7f, 1.7f);
+                        break;
+                    case "openrouter":
+                        g.DrawLines(pen, new[] { new PointF(x - 7, y), new PointF(x - 3, y), new PointF(x + 1, y - 4), new PointF(x + 6, y - 4) });
+                        g.DrawLines(pen, new[] { new PointF(x - 3, y), new PointF(x + 1, y + 4), new PointF(x + 6, y + 4) });
                         break;
                     default:
                         g.FillEllipse(brush, x - 3, y - 3, 6, 6);

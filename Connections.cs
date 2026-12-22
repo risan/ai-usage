@@ -38,19 +38,21 @@ namespace AiUsage
             return fullPath;
         }
 
-        private static string KeyPath
+        internal static string KeyFileName(string id)
         {
-            get
-            {
-                string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                if (string.IsNullOrEmpty(local)) throw new IOException("Local application data is unavailable.");
-                return Path.Combine(local, "AiUsage", "deepseek-key.dpapi");
-            }
+            return id + "-key.dpapi";
         }
 
-        public static string ReadDeepSeekKey()
+        private static string KeyPath(string id)
         {
-            try { return ReadKey(KeyPath); }
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrEmpty(local)) throw new IOException("Local application data is unavailable.");
+            return Path.Combine(local, "AiUsage", KeyFileName(id));
+        }
+
+        public static string ReadApiKey(string id)
+        {
+            try { return ReadKey(KeyPath(id)); }
             catch (IOException) { return null; }
             catch (UnauthorizedAccessException) { return null; }
             catch (SecurityException) { return null; }
@@ -71,20 +73,20 @@ namespace AiUsage
             finally { Array.Clear(clear, 0, clear.Length); }
         }
 
-        internal static bool HasDeepSeekKeyFile()
+        internal static bool HasApiKeyFile(string id)
         {
-            return ConnectionFile.IsPresent(KeyPath);
+            return ConnectionFile.IsPresent(KeyPath(id));
         }
 
-        internal static void SaveDeepSeekKey(string key)
+        internal static void SaveApiKey(string id, string key)
         {
-            SaveKey(KeyPath, key.Trim());
+            SaveKey(KeyPath(id), key.Trim());
         }
 
         internal static void SaveKey(string path, string key)
         {
             if (!IsKey(key))
-                throw new ArgumentException("Enter a DeepSeek API key without spaces or line breaks.");
+                throw new ArgumentException("Enter an API key without spaces or line breaks.");
             byte[] clear = Utf8.GetBytes(key);
             try
             {
@@ -94,9 +96,9 @@ namespace AiUsage
             finally { Array.Clear(clear, 0, clear.Length); }
         }
 
-        internal static void RemoveDeepSeekKey()
+        internal static void RemoveApiKey(string id)
         {
-            RemoveKey(KeyPath);
+            RemoveKey(KeyPath(id));
         }
 
         internal static void RemoveKey(string path)
@@ -515,47 +517,45 @@ namespace AiUsage
 
     internal sealed class ConnectionsForm : SettingsDialog
     {
-        private readonly TextBox key;
-        private readonly Button save;
-        private readonly Button remove;
+        private readonly ApiKeyRow[] keys;
         private readonly Button toggle;
         private readonly Button agyToggle;
-        private readonly Label keyState;
         private readonly Label claudeState;
         private readonly Label agyState;
         private StatusLineConnection claude;
         private StatusLineConnection agy;
+
+        // Providers whose key was saved while this window was open.
+        internal readonly HashSet<string> SavedKeys = new HashSet<string>();
+
+        private sealed class ApiKeyRow
+        {
+            public string Id, Name, Variable;
+            public TextBox Key;
+            public Button Save, Remove;
+            public Label State;
+        }
 
         public ConnectionsForm()
         {
             SuspendLayout();
             Text = "Connections";
             Name = "ConnectionsForm";
-            ClientSize = new Size(688, 588);
+            ClientSize = new Size(688, 638);
 
             AddLabel(this, "Connections", SettingsTheme.Font(25F, FontStyle.Bold, true), ForeColor, 24, 13, 640, 44);
             AddLabel(this, "Claude and Codex use OMP automatically when available in WSL.",
                 Font, SettingsTheme.Muted, 25, 61, 638, 30);
 
             Font sectionFont = SettingsTheme.Font(14F, FontStyle.Bold, true);
-            var deepSeek = AddSection(94, 139, 0);
-            AddLabel(deepSeek, "DeepSeek", sectionFont, ForeColor, 18, 12, 602, 31);
-            keyState = AddLabel(deepSeek, "", Font, SettingsTheme.Muted, 18, 47, 602, 32);
-            var keyField = new SettingsTextField("DeepSeek API key", true, 1024)
+            var apiKeys = AddSection(94, 189, 0);
+            keys = new[]
             {
-                Location = new Point(18, 82), Size = new Size(348, 40), TabIndex = 0
+                AddKeyRow(apiKeys, sectionFont, "deepseek", "DeepSeek", "DEEPSEEK_API_KEY", 10, 0),
+                AddKeyRow(apiKeys, sectionFont, "openrouter", "OpenRouter", "OPENROUTER_API_KEY", 98, 3)
             };
-            key = keyField.Input;
-            key.Name = "DeepSeekKey";
-            deepSeek.Controls.Add(keyField);
-            save = AddButton(deepSeek, "&Save key", 379, 82, 110, true, 1);
-            save.Enabled = false;
-            key.TextChanged += delegate { save.Enabled = key.TextLength != 0; };
-            save.Click += delegate { SaveKey(); };
-            remove = AddButton(deepSeek, "&Remove key", 502, 82, 120, false, 2);
-            remove.Click += delegate { RemoveKey(); };
 
-            var fallback = AddSection(245, 132, 1);
+            var fallback = AddSection(295, 132, 1);
             AddLabel(fallback, "Claude Code on Windows", sectionFont, ForeColor, 18, 11, 602, 30);
             AddLabel(fallback, "Use this fallback if OMP is unavailable. It updates after Claude Code responses. Enabling edits Windows user settings and backs up the existing file.",
                 Font, SettingsTheme.Muted, 18, 43, 603, 36);
@@ -567,7 +567,7 @@ namespace AiUsage
                 ToggleStatusLine(claude, "Claude Code on Windows", "", RefreshClaude);
             };
 
-            var antigravity = AddSection(389, 132, 2);
+            var antigravity = AddSection(439, 132, 2);
             AddLabel(antigravity, "Antigravity CLI on Windows", sectionFont, ForeColor, 18, 11, 602, 30);
             AddLabel(antigravity, "Record new token usage locally via the CLI status line. Enabling edits Windows user settings and backs up the existing file.",
                 Font, SettingsTheme.Muted, 18, 43, 603, 36);
@@ -581,7 +581,7 @@ namespace AiUsage
                     RefreshAgy);
             };
 
-            var close = AddButton(this, "Close", 560, 534, 104, false, 3);
+            var close = AddButton(this, "Close", 560, 584, 104, false, 3);
             close.DialogResult = DialogResult.Cancel;
             CancelButton = close;
             ActiveControl = close;
@@ -591,9 +591,33 @@ namespace AiUsage
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            RefreshDeepSeek();
+            foreach (ApiKeyRow row in keys) RefreshKey(row);
             RefreshClaude();
             RefreshAgy();
+        }
+
+        private ApiKeyRow AddKeyRow(Panel section, Font font, string id, string name, string variable, int top, int tab)
+        {
+            var row = new ApiKeyRow { Id = id, Name = name, Variable = variable };
+            AddLabel(section, name, font, ForeColor, 18, top, 122, 31).TextAlign = ContentAlignment.MiddleLeft;
+            row.State = AddLabel(section, "", Font, SettingsTheme.Muted, 142, top + 1, 480, 31);
+            row.State.TextAlign = ContentAlignment.MiddleLeft;
+            var field = new SettingsTextField(name + " API key", true, 1024)
+            {
+                Location = new Point(18, top + 35), Size = new Size(348, 40), TabIndex = tab
+            };
+            row.Key = field.Input;
+            row.Key.Name = name + "Key";
+            section.Controls.Add(field);
+            row.Save = AddButton(section, "Save key", 379, top + 35, 110, true, tab + 1);
+            row.Save.AccessibleName = "Save " + name + " key";
+            row.Save.Enabled = false;
+            row.Key.TextChanged += delegate { row.Save.Enabled = row.Key.TextLength != 0; };
+            row.Save.Click += delegate { SaveKey(row); };
+            row.Remove = AddButton(section, "Remove key", 502, top + 35, 120, false, tab + 2);
+            row.Remove.AccessibleName = "Remove " + name + " key";
+            row.Remove.Click += delegate { RemoveKey(row); };
+            return row;
         }
 
         private Panel AddSection(int top, int height, int tab)
@@ -629,22 +653,22 @@ namespace AiUsage
             return button;
         }
 
-        private void RefreshDeepSeek()
+        private static void RefreshKey(ApiKeyRow row)
         {
             try
             {
-                remove.Enabled = Connections.HasDeepSeekKeyFile();
-                bool environmentKey = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DEEPSEEK_API_KEY"));
-                keyState.Text = environmentKey
-                    ? "Using DEEPSEEK_API_KEY from the environment. " + (remove.Enabled ? "A local key is also saved." : "")
-                    : remove.Enabled ? "A key is saved and encrypted for your Windows account."
-                    : "Paste an API key to show your balance. Windows encrypts it for your account.";
+                row.Remove.Enabled = Connections.HasApiKeyFile(row.Id);
+                bool environmentKey = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(row.Variable));
+                row.State.Text = environmentKey
+                    ? "Using " + row.Variable + "." + (row.Remove.Enabled ? " A local key is also saved." : "")
+                    : row.Remove.Enabled ? "A key is saved and encrypted for your Windows account."
+                    : "Paste an API key. Windows encrypts it for your account.";
             }
             catch (Exception error)
             {
                 if (!IsConnectionError(error)) throw;
-                remove.Enabled = false;
-                keyState.Text = "Windows could not check the local key file.";
+                row.Remove.Enabled = false;
+                row.State.Text = "Windows could not check the local key file.";
             }
         }
 
@@ -685,35 +709,37 @@ namespace AiUsage
             }
         }
 
-        private void SaveKey()
+        private void SaveKey(ApiKeyRow row)
         {
             try
             {
-                Connections.SaveDeepSeekKey(key.Text);
-                key.Clear();
-                RefreshDeepSeek();
+                Connections.SaveApiKey(row.Id, row.Key.Text);
+                SavedKeys.Add(row.Id);
+                row.Key.Clear();
+                RefreshKey(row);
             }
             catch (Exception error)
             {
                 if (!IsConnectionError(error)) throw;
-                SettingsNotice.Show(this, "DeepSeek", error is ArgumentException
-                    ? "Enter a DeepSeek API key without spaces or line breaks."
+                SettingsNotice.Show(this, row.Name, error is ArgumentException
+                    ? "Enter an API key without spaces or line breaks."
                     : "Windows could not save the encrypted key. Check access to your local application data folder.");
             }
         }
 
-        private void RemoveKey()
+        private void RemoveKey(ApiKeyRow row)
         {
             try
             {
-                Connections.RemoveDeepSeekKey();
-                key.Clear();
-                RefreshDeepSeek();
+                Connections.RemoveApiKey(row.Id);
+                SavedKeys.Remove(row.Id);
+                row.Key.Clear();
+                RefreshKey(row);
             }
             catch (Exception error)
             {
                 if (!IsConnectionError(error)) throw;
-                SettingsNotice.Show(this, "DeepSeek", "Windows could not remove the saved key. Check access to your local application data folder.");
+                SettingsNotice.Show(this, row.Name, "Windows could not remove the saved key. Check access to your local application data folder.");
             }
         }
 

@@ -67,7 +67,7 @@ namespace AiUsage.Smoke
                 assemblyLoad.Stop();
                 assemblyLoadMilliseconds = assemblyLoad.ElapsedMilliseconds;
 
-                string[] providerIds = new[] { "claude", "codex", "google", "deepseek" };
+                string[] providerIds = new[] { "claude", "codex", "google", "deepseek", "openrouter" };
                 WarmupSample warmup = WarmupUi(app, configDirectory, providerIds);
                 startupMilliseconds = warmup.StartupMilliseconds;
                 startupMemory = warmup.StartupMemory;
@@ -326,7 +326,7 @@ namespace AiUsage.Smoke
                 throw new InvalidOperationException("HistoryResult.Rows must be a mutable list for synthetic data.");
             rows.Clear();
             Type usageType = app.GetType("AiUsage.Usage", true);
-            string[] models = new[] { "claude-sonnet-4", "gpt-5-codex", "gemini-2.5-pro", "deepseek-v3" };
+            string[] models = new[] { "claude-sonnet-4", "gpt-5-codex", "gemini-2.5-pro", "deepseek-v3", "openrouter-synthetic" };
             for (int day = 0; day < 7; day++)
             {
                 for (int providerIndex = 0; providerIndex < providerIds.Length; providerIndex++)
@@ -477,6 +477,7 @@ namespace AiUsage.Smoke
         {
             string previousClaudeConfig = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR", EnvironmentVariableTarget.Process);
             string previousLocalAppData = Environment.GetEnvironmentVariable("LOCALAPPDATA", EnvironmentVariableTarget.Process);
+            string previousOpenRouterKey = Environment.GetEnvironmentVariable("OPENROUTER_API_KEY", EnvironmentVariableTarget.Process);
             string previousDeepSeekKey = Environment.GetEnvironmentVariable("DEEPSEEK_API_KEY", EnvironmentVariableTarget.Process);
             Form form = null;
             try
@@ -484,6 +485,7 @@ namespace AiUsage.Smoke
                 Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", configDirectory, EnvironmentVariableTarget.Process);
                 Environment.SetEnvironmentVariable("LOCALAPPDATA", configDirectory, EnvironmentVariableTarget.Process);
                 Environment.SetEnvironmentVariable("DEEPSEEK_API_KEY", null, EnvironmentVariableTarget.Process);
+                Environment.SetEnvironmentVariable("OPENROUTER_API_KEY", null, EnvironmentVariableTarget.Process);
                 form = (Form)CreateInstance(formType, new object[0]);
                 return CaptureForm(form, path, false).ElapsedMilliseconds;
             }
@@ -498,6 +500,7 @@ namespace AiUsage.Smoke
                     Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", previousClaudeConfig, EnvironmentVariableTarget.Process);
                     Environment.SetEnvironmentVariable("LOCALAPPDATA", previousLocalAppData, EnvironmentVariableTarget.Process);
                     Environment.SetEnvironmentVariable("DEEPSEEK_API_KEY", previousDeepSeekKey, EnvironmentVariableTarget.Process);
+                    Environment.SetEnvironmentVariable("OPENROUTER_API_KEY", previousOpenRouterKey, EnvironmentVariableTarget.Process);
                 }
             }
         }

@@ -37,7 +37,7 @@ $harnessPath = Join-Path $temporaryDirectory 'native-check.exe'
 $reportPath = Join-Path $temporaryDirectory 'native-check.txt'
 
 try {
-    Set-Content -LiteralPath $manifestResource -Value '1 24 "app.manifest"' -Encoding ASCII
+    Set-Content -LiteralPath $manifestResource -Value @('1 ICON "AiUsage.ico"', '1 24 "app.manifest"') -Encoding ASCII
     Push-Location -LiteralPath $temporaryDirectory
     try {
         $resourceArguments = @(

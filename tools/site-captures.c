@@ -6,7 +6,7 @@
 #include <string.h>
 
 enum { DPI = 192, SCALE = DPI / 96, DASHBOARD_WIDTH = 980, DASHBOARD_HEIGHT = 680,
-       WIDGET_WIDTH = 325 };
+       WIDGET_WIDTH = 325, HISTORY_DAYS = 30 };
 
 typedef struct Canvas {
     HDC dc;
@@ -134,16 +134,18 @@ static bool write_fixture(const wchar_t *path)
             meters[i].label, meters[i].value, remaining, reset) > 0 && ok;
     }
 
-    for (int day = 0; day < 7; ++day) {
+    /* The last 7 days use each load as written. Earlier days vary it. */
+    for (int days_ago = HISTORY_DAYS - 1; days_ago >= 0; --days_ago) {
         for (unsigned i = 0; i < sizeof(models) / sizeof(models[0]); ++i) {
             const ModelFixture *model = &models[i];
-            unsigned count = model->load[day];
+            unsigned count = days_ago < 7 ? model->load[6 - days_ago]
+                : model->load[(days_ago * 3 + i) % 7] * (3 + days_ago * 7 % 11) / 8 + 1;
             unsigned input = model->input * count, output = model->output * count;
             unsigned read = model->read * count, write = model->write * count;
             bool priced = model->input_rate >= 0;
             double cost = priced ? (input * model->input_rate + output * model->output_rate
                 + read * model->read_rate + write * model->write_rate) / 1000000.0 : 0;
-            ok = write_usage(file, provider_ids[model->provider], 6 - day, model->name,
+            ok = write_usage(file, provider_ids[model->provider], days_ago, model->name,
                 input, output, read, write, cost, priced) && ok;
         }
     }
@@ -271,7 +273,8 @@ int wmain(int argc, wchar_t **argv)
     Snapshot *snapshot = calloc(1, sizeof(*snapshot));
     bool ok = fixture_path && snapshot && write_fixture(fixture_path)
         && load_snapshot(fixture_path, snapshot)
-        && snapshot->providerCount == 5 && snapshot->rowCount == 56;
+        && snapshot->providerCount == 5
+        && snapshot->rowCount == HISTORY_DAYS * (int)(sizeof(models) / sizeof(models[0]));
     if (ok) {
         wprintf(L"Verified synthetic fixture: %d providers, %d rows\n",
                 snapshot->providerCount, snapshot->rowCount);
@@ -282,7 +285,11 @@ int wmain(int argc, wchar_t **argv)
             && render(argv[1], L"dashboard-today.bmp", DASHBOARD_WIDTH, DASHBOARD_HEIGHT,
                       snapshot, false, 1, false)
             && render(argv[1], L"dashboard-models.bmp", DASHBOARD_WIDTH, DASHBOARD_HEIGHT,
-                      snapshot, false, 7, true);
+                      snapshot, false, 7, true)
+            && render(argv[1], L"dashboard-30d.bmp", DASHBOARD_WIDTH, DASHBOARD_HEIGHT,
+                      snapshot, false, 30, false)
+            && render(argv[1], L"dashboard-30d-models.bmp", DASHBOARD_WIDTH, DASHBOARD_HEIGHT,
+                      snapshot, false, 30, true);
     }
     free_drawing();
     free(snapshot);

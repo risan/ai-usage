@@ -75,7 +75,8 @@ try {
     }
 
     Add-Type -AssemblyName System.Drawing
-    $captureNames = @('dashboard-7d', 'widget', 'dashboard-today', 'dashboard-models')
+    $captureNames = @('dashboard-7d', 'widget', 'dashboard-today', 'dashboard-models',
+        'dashboard-30d', 'dashboard-30d-models')
     foreach ($name in $captureNames) {
         $bmpPath = Join-Path $OutputDirectory ($name + '.bmp')
         $pngPath = Join-Path $OutputDirectory ($name + '.png')

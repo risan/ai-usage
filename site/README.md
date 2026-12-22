@@ -8,7 +8,11 @@ From `site/`, run `python -m http.server 8000 --bind 127.0.0.1 --directory publi
 
 ## Images
 
-`tools/site-captures.ps1` renders the app screenshots with sample data. `public/share.png` is a 1200x630 screenshot of `share.html`. The landscape SVG is inline in both `index.html` and `share.html` so CSS can recolor it. Change both together.
+`tools/site-captures.ps1` renders the app screenshots with sample data. Copy `dashboard-7d.png` to `public/dashboard.png` and the rest under their own names. Replace them all together so the dates and totals match, then update the totals in the `alt` text.
+
+The token history on the page is a CSS crop of those screenshots. Its radio buttons sit on top of the app's own toggles, so check their positions in `style.css` if the dashboard layout changes. The provider icons are cut from `widget.png` the same way.
+
+`public/share.png` is a 1200x630 screenshot of `share.html`.
 
 ## Deploy
 

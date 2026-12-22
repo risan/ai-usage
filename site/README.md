@@ -6,6 +6,10 @@ The `aiusage` Cloudflare Worker serves `public/` at `https://aiusage.risanb.com`
 
 From `site/`, run `python -m http.server 8000 --bind 127.0.0.1 --directory public` (use `python3` if needed), then open `http://127.0.0.1:8000`.
 
+## Images
+
+`tools/site-captures.ps1` renders the app screenshots with sample data. `public/share.png` is a 1200x630 screenshot of `share.html`. The landscape SVG is inline in both `index.html` and `share.html` so CSS can recolor it. Change both together.
+
 ## Deploy
 
 Cloudflare Workers Builds deploys the site when a push to `main` changes anything in `site/`. It runs `npx --yes cf@1.3.0 deploy ./public` from `site/`. The build settings and the pinned `cf` version are in the Cloudflare dashboard, under the `aiusage` Worker's **Settings > Build**.

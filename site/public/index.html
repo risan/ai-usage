@@ -6,12 +6,13 @@
   <title>AiUsage: Claude, Codex and Antigravity usage tracker for Windows</title>
   <meta name="description" content="Free Windows tray app that shows your remaining Claude, Codex and Antigravity limits, when they reset, DeepSeek and OpenRouter balances, and token use by model.">
   <meta name="robots" content="max-image-preview:large">
-  <meta name="theme-color" content="#f3f3f1">
+  <meta name="theme-color" content="#f8f7f5">
   <link rel="canonical" href="https://aiusage.risanb.com/">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preload" href="fonts/rokkitt-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/special-gothic-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
+  <script src="site.js" defer></script>
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="AiUsage">
   <meta property="og:url" content="https://aiusage.risanb.com/">
@@ -65,122 +66,192 @@
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="page">
-    <a class="brand" href="/"><img src="favicon.svg" width="26" height="26" alt="">AiUsage</a>
+    <a class="brand" href="/"><img src="favicon.svg" width="28" height="28" alt="">AiUsage</a>
     <nav aria-label="Main">
       <a href="#providers">Providers</a>
       <a href="#install">Install</a>
-      <a href="https://github.com/risan/ai-usage/releases">Release notes</a>
       <a href="https://github.com/risan/ai-usage">GitHub</a>
     </nav>
   </header>
 
-  <main id="main" class="page" tabindex="-1">
-    <div class="intro">
-      <h1>How much Claude do you have left?</h1>
-      <p class="lede">AiUsage is a small Windows app that keeps the answer in your tray. It covers Codex and Google Antigravity too, and shows when each limit resets.</p>
-      <a class="download" href="https://github.com/risan/ai-usage/releases/latest/download/AiUsage.exe">Download for Windows</a>
-      <p class="small">Free. 576 KB, no installer.</p>
-      <h2>See where your tokens went</h2>
-      <p>Click the tray icon to open the dashboard. It counts tokens by day, provider and model. The buttons in this one work, so try <b>30 days</b> or <b>Model</b>.</p>
-      <p>The cost is what the same tokens would have cost through the API. It is not your bill. It leaves out your subscription fee, and any model without a known price.</p>
-    </div>
-
-    <div class="history" role="group" aria-label="Token history, sample data">
-      <input type="radio" name="days" id="d1" aria-label="Today">
-      <input type="radio" name="days" id="d7" aria-label="7 days" checked>
-      <input type="radio" name="days" id="d30" aria-label="30 days">
-      <input type="radio" name="group" id="by-provider" aria-label="By provider" checked>
-      <input type="radio" name="group" id="by-model" aria-label="By model">
-      <img class="v1" src="dashboard-today.png" width="1960" height="1360" loading="lazy" alt="Today: 8.8M tokens, with models ranked by token use.">
-      <img class="v7p" src="dashboard.png" width="1960" height="1360" loading="lazy" alt="7 days: 52.5M tokens in a daily bar chart split by Claude, Codex, Google and DeepSeek.">
-      <img class="v7m" src="dashboard-models.png" width="1960" height="1360" loading="lazy" alt="7 days: 52.5M tokens in a daily bar chart split by model, with tokens and estimated API cost for each model.">
-      <img class="v30p" src="dashboard-30d.png" width="1960" height="1360" loading="lazy" alt="30 days: 239.5M tokens in a daily bar chart split by Claude, Codex, Google and DeepSeek.">
-      <img class="v30m" src="dashboard-30d-models.png" width="1960" height="1360" loading="lazy" alt="30 days: 239.5M tokens in a daily bar chart split by model, with tokens and estimated API cost for each model.">
-    </div>
-
-    <section class="pin" aria-labelledby="pin">
-      <img src="widget.png" width="650" height="1056" loading="lazy" alt="AiUsage widget. Claude has 68% of its 5-hour limit and 44% of its weekly limit left. Codex, Google, DeepSeek and OpenRouter are listed below it.">
-      <div>
-        <h2 id="pin">Pin it on top</h2>
-        <p>Hover over the tray icon for a quick reading. To keep your limits in view all day, pin this widget and it stays on top of your other windows.</p>
-        <h2>What it uses</h2>
-        <p>It is built to stay under 20 MB of memory in the tray. Limits refresh every 10 minutes. You can change that to anything from 5 minutes to an hour, or refresh by hand.</p>
+  <main id="main" tabindex="-1">
+    <div class="hero">
+      <div class="pitch">
+        <h1>How much Claude do you have left?</h1>
+        <p class="lede">AiUsage keeps the answer in your Windows tray. Codex and Antigravity too.</p>
+        <a class="download" href="https://github.com/risan/ai-usage/releases/latest/download/AiUsage.exe"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="tray-line" d="M3.500 12.500v3a1.500 1.500 0 0 0 1.500 1.500h10a1.500 1.500 0 0 0 1.500-1.500v-3"/><path class="drop" d="M10 3v9.500M6.200 8.900 10 12.700l3.800-3.800"/></svg>Download for Windows</a>
+        <p class="small">Free. 576 KB, no installer.</p>
+        <ul class="asks">
+          <li>
+            <a href="widget.png" data-view="left" aria-current="true">When do my limits reset?</a>
+            <div><p>Each one shows what is left and when it resets. Pin the window to keep it on top.</p></div>
+          </li>
+          <li>
+            <a href="#tip" data-view="tray">Can I check at a glance?</a>
+            <div><p>Yes. Hover over the tray icon to see the lowest limit for each provider.</p></div>
+          </li>
+          <li>
+            <a href="dashboard.png" data-view="week">Where did my tokens go?</a>
+            <div><p>One bar for each day, split by provider. Look back 7&nbsp;or 30&nbsp;days.</p></div>
+          </li>
+          <li>
+            <a href="dashboard-today.png" data-view="today">What did I use today?</a>
+            <div><p>Today’s models, with the busiest at the top.</p></div>
+          </li>
+          <li>
+            <a href="dashboard-models.png" data-view="models">Which model costs the most?</a>
+            <div><p>See the cost of each model at API prices. It is an estimate, not your bill.</p></div>
+          </li>
+        </ul>
+        <p class="small hint">Sample data. The buttons in the window work too.</p>
       </div>
+
+      <div class="stage tray-open" data-view="left" role="group" aria-label="AiUsage on a Windows desktop, with sample data">
+        <svg class="ring" viewBox="0 0 200 200" aria-hidden="true">
+          <circle cx="100" cy="100" r="80" pathLength="100"/>
+          <circle class="sweep" cx="100" cy="100" r="80" pathLength="100"/>
+        </svg>
+
+        <div class="window">
+          <div class="widget">
+            <img src="widget.png" width="650" height="1056" fetchpriority="high" alt="AiUsage widget. Claude has 68% of its 5-hour limit and 44% of its weekly limit left. Codex, Google, DeepSeek and OpenRouter are listed below it.">
+            <button class="expand" type="button" aria-label="Expand to the dashboard" hidden></button>
+          </div>
+          <div class="history" role="group" aria-label="Token history, sample data">
+            <button class="collapse" type="button" aria-label="Shrink to the widget" hidden></button>
+            <input type="radio" name="days" id="d1" aria-label="Today">
+            <input type="radio" name="days" id="d7" aria-label="7 days" checked>
+            <input type="radio" name="days" id="d30" aria-label="30 days">
+            <input type="radio" name="group" id="by-provider" aria-label="By provider" checked>
+            <input type="radio" name="group" id="by-model" aria-label="By model">
+            <img class="v1" src="dashboard-today.png" width="1960" height="1360" loading="lazy" alt="Today: 8.8M tokens, with models ranked by token use.">
+            <img class="v7p" src="dashboard.png" width="1960" height="1360" loading="lazy" alt="7 days: 52.5M tokens in a daily bar chart split by Claude, Codex, Google and DeepSeek.">
+            <img class="v7m" src="dashboard-models.png" width="1960" height="1360" loading="lazy" alt="7 days: 52.5M tokens in a daily bar chart split by model, with tokens and estimated API cost for each model.">
+            <img class="v30p" src="dashboard-30d.png" width="1960" height="1360" loading="lazy" alt="30 days: 239.5M tokens in a daily bar chart split by Claude, Codex, Google and DeepSeek.">
+            <img class="v30m" src="dashboard-30d-models.png" width="1960" height="1360" loading="lazy" alt="30 days: 239.5M tokens in a daily bar chart split by model, with tokens and estimated API cost for each model.">
+          </div>
+          <button class="close" type="button" aria-label="Close to tray" hidden></button>
+        </div>
+
+        <div class="flyout">
+          <span class="tip" id="tip" role="tooltip">AiUsage<br>Claude 44%<br>Codex 57%<br>Google 51%<br>DeepSeek 18.42 USD<br>OpenRouter 64%</span>
+          <button class="tray" type="button" aria-label="Open AiUsage" aria-describedby="tip"><img src="favicon.svg" width="20" height="20" alt=""></button>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 15h8.500a3 3 0 0 0 .4-6 5 5 0 0 0-9.500-.6A3.400 3.400 0 0 0 6 15z"/></svg>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 7h9v5a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM13 8h1.500a2 2 0 0 1 0 4H13"/></svg>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14v8H3zM7 16h6"/></svg>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3l6 2v4.500c0 3.500-2.500 6-6 7.500-3.500-1.500-6-4-6-7.500V5z"/></svg>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v7m-3-2.500 3 3 3-3M4 15h12"/></svg>
+        </div>
+
+        <div class="taskbar">
+          <button class="chevron" type="button" aria-label="Show hidden icons" aria-expanded="true"><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 10 4-4 4 4"/></svg></button>
+          <svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.500 6.500a9.200 9.200 0 0 1 13 0M4 9a5.700 5.700 0 0 1 8 0M6.400 11.400a2.300 2.300 0 0 1 3.200 0"/></svg>
+          <svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6.200v3.600h2.500L8 12.800V3.200L4.500 6.200zM10.500 6a3 3 0 0 1 0 4M12.500 4a6 6 0 0 1 0 8"/></svg>
+          <span class="clock" aria-hidden="true"><span>14:05</span><span>Wednesday</span></span>
+        </div>
+      </div>
+    </div>
+
+    <section class="page" aria-labelledby="providers">
+      <div class="title">
+        <h2 id="providers">Five providers, one window</h2>
+        <p class="small">Some accounts report fewer limits. See <a href="https://github.com/risan/ai-usage/blob/main/Providers.md">where each number comes from</a>.</p>
+      </div>
+      <table>
+        <thead>
+          <tr><th scope="col">Provider</th><th scope="col">Limits</th><th scope="col">Balance</th><th scope="col">Token history</th><th scope="col">You need</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row"><i class="claude"></i>Claude</th>
+            <td data-label="Limits">5-hour and weekly</td>
+            <td><span aria-hidden="true">–</span><span class="sr">None</span></td>
+            <td data-label="Token history">Yes</td>
+            <td data-label="You need">Claude Code, or OMP in WSL</td>
+          </tr>
+          <tr>
+            <th scope="row"><i class="codex"></i>Codex</th>
+            <td data-label="Limits">5-hour and weekly</td>
+            <td data-label="Balance">Extra credits</td>
+            <td data-label="Token history">Yes</td>
+            <td data-label="You need">Codex CLI, or OMP in WSL</td>
+          </tr>
+          <tr>
+            <th scope="row"><i class="google"></i>Google Antigravity</th>
+            <td data-label="Limits">By model group</td>
+            <td><span aria-hidden="true">–</span><span class="sr">None</span></td>
+            <td data-label="Token history">Once you turn it on</td>
+            <td data-label="You need">Antigravity CLI 1.5.22 or later</td>
+          </tr>
+          <tr>
+            <th scope="row"><i class="deepseek"></i>DeepSeek</th>
+            <td><span aria-hidden="true">–</span><span class="sr">None</span></td>
+            <td data-label="Balance">API balance</td>
+            <td data-label="Token history">Through OpenCode</td>
+            <td data-label="You need">API key</td>
+          </tr>
+          <tr>
+            <th scope="row"><i class="openrouter"></i>OpenRouter</th>
+            <td data-label="Limits">Key limit</td>
+            <td data-label="Balance">Credits and spending</td>
+            <td><span aria-hidden="true">–</span><span class="sr">None</span></td>
+            <td data-label="You need">API key</td>
+          </tr>
+        </tbody>
+      </table>
     </section>
 
-    <div class="details">
-      <section class="reads" aria-labelledby="providers">
-        <h2 id="providers">What it can read</h2>
-        <table>
-          <thead>
-            <tr><th scope="col">Provider</th><th scope="col">What you see</th><th scope="col">What you need</th></tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row"><i class="claude"></i>Claude</th>
-              <td>5-hour and weekly limits, token history</td>
-              <td>Claude Code on Windows, or OMP in WSL</td>
-            </tr>
-            <tr>
-              <th scope="row"><i class="codex"></i>Codex</th>
-              <td>5-hour and weekly limits, extra credits, token history</td>
-              <td>Codex CLI on Windows, or OMP in WSL</td>
-            </tr>
-            <tr>
-              <th scope="row"><i class="google"></i>Google Antigravity</th>
-              <td>Limits by model group, token history once you turn it on</td>
-              <td>Antigravity CLI 1.5.22 or later</td>
-            </tr>
-            <tr>
-              <th scope="row"><i class="deepseek"></i>DeepSeek</th>
-              <td>API balance, token history from OpenCode</td>
-              <td>API key</td>
-            </tr>
-            <tr>
-              <th scope="row"><i class="openrouter"></i>OpenRouter</th>
-              <td>Credits, key limit, spending today and this month</td>
-              <td>API key</td>
-            </tr>
-          </tbody>
-        </table>
-        <p class="small">Use one or all five. Some accounts report fewer limits than others. Here is <a href="https://github.com/risan/ai-usage/blob/main/Providers.md">where each number comes from</a>.</p>
-      </section>
-
+    <div class="page pair">
       <section aria-labelledby="install">
-        <h2 id="install">Install it</h2>
-        <p>You need 64-bit (x64) Windows and .NET Framework 4.8, which Windows 11 already has. There is no Mac or Linux version, but it can read usage from Ubuntu in WSL.</p>
+        <h2 id="install">Set it up</h2>
         <ol>
-          <li><a href="https://github.com/risan/ai-usage/releases/latest/download/AiUsage.exe">Download AiUsage.exe</a> and move it to a folder you will keep. Updates install in the same place.</li>
-          <li>Open it. The file is not code-signed, so Windows may warn you. To check it first, run this in the same folder and compare the result with the <a href="https://github.com/risan/ai-usage/releases/latest/download/SHA256SUMS.txt">published checksum</a>:
+          <li>
+            <h3>Download it</h3>
+            <p>Put <a href="https://github.com/risan/ai-usage/releases/latest/download/AiUsage.exe">AiUsage.exe</a> in a folder you will keep. Updates install there too.</p>
+          </li>
+          <li>
+            <h3>Open it</h3>
+            <p>It is not code-signed, so Windows may warn you. To check the file first, compare this with the <a href="https://github.com/risan/ai-usage/releases/latest/download/SHA256SUMS.txt">published checksum</a>.</p>
             <div class="code"><code>Get-FileHash .\AiUsage.exe</code><button type="button" hidden>Copy</button></div>
           </li>
-          <li>Codex and Antigravity show up if you are signed in to their command-line tools. For the others, open <b>Settings → Connections</b> to turn on the Claude Code feed or paste your API keys. See the <a href="https://github.com/risan/ai-usage/blob/main/Connections.md">connection guide</a>.</li>
+          <li>
+            <h3>Connect your tools</h3>
+            <p>Codex and Antigravity show up once you are signed in to their command-line tools. For the rest, go to <b>Settings → Connections</b>. Here is the <a href="https://github.com/risan/ai-usage/blob/main/Connections.md">guide</a>.</p>
+          </li>
         </ol>
+        <p class="small">Needs 64-bit (x64) Windows and .NET Framework 4.8, which Windows 11 already has. Built to stay under 20 MB of memory in the tray.</p>
       </section>
 
       <section aria-labelledby="privacy">
-        <h2 id="privacy">What leaves your PC</h2>
-        <p>Not much. There is no AiUsage account and no AiUsage server. Token history is counted from files your tools already keep. It stays on your PC and does not include your prompts. API keys are encrypted for your Windows account and sent only to their own provider.</p>
-        <p>The app does ask each provider for your current limits, and it asks GitHub once a day if there is a new version. You can turn the update check off. Nothing installs until you say so.</p>
+        <h2 id="privacy">Where your data goes</h2>
+        <div class="border">
+          <div>
+            <h3>Stays on your PC</h3>
+            <dl>
+              <dt>Token history</dt><dd>Counted from files your tools already keep.</dd>
+              <dt>API keys</dt><dd>Encrypted for your Windows account.</dd>
+              <dt>Your prompts</dt><dd>Never saved by AiUsage.</dd>
+            </dl>
+          </div>
+          <div>
+            <h3>Goes out</h3>
+            <dl>
+              <dt>Limit checks</dt><dd>To each provider, with your own sign-in or key. Every 10 minutes, or as you set it.</dd>
+              <dt>Update check</dt><dd>To GitHub once a day, unless you turn it off.</dd>
+            </dl>
+          </div>
+        </div>
+        <p class="small">There is no AiUsage account and no AiUsage server.</p>
       </section>
     </div>
   </main>
 
   <footer class="page">
-    <p>All numbers in the screenshots are sample data.</p>
-    <a href="https://github.com/risan/ai-usage/issues">Report a problem</a>
+    <p>All numbers in the pictures are sample data.</p>
+    <nav aria-label="Project">
+      <a href="https://github.com/risan/ai-usage/releases">Release notes</a>
+      <a href="https://github.com/risan/ai-usage/issues">Report a problem</a>
+    </nav>
   </footer>
-
-  <script>
-    const copy = document.querySelector('.code button');
-    if (navigator.clipboard) {
-      copy.hidden = false;
-      copy.onclick = async () => {
-        await navigator.clipboard.writeText(copy.previousElementSibling.textContent);
-        copy.textContent = 'Copied';
-        setTimeout(() => copy.textContent = 'Copy', 1500);
-      };
-    }
-  </script>
 </body>
 </html>

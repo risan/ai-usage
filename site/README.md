@@ -10,7 +10,9 @@ From `site/`, run `python -m http.server 8000 --bind 127.0.0.1 --directory publi
 
 `tools/site-captures.ps1` renders the app screenshots with sample data. Copy `dashboard-7d.png` to `public/dashboard.png` and the rest under their own names. Replace them all together so the dates and totals match, then update the totals in the `alt` text.
 
-On phones the dashboard is cropped to its token history with CSS. The radio buttons sit on top of the app's own toggles, so check their positions in `style.css` if the dashboard layout changes. The provider icons are cut from `widget.png` the same way.
+On phones the dashboard is cropped to its token history with CSS. The working buttons sit on top of the app's own controls, so check their positions in `style.css` if the app layout changes. The tray tooltip is text in `index.html` and has to match the sample data. The provider icons are cut from `widget.png` the same way.
+
+`public/site.js` animates the screenshots by covering each bar with a patch and pulling it away. The patch positions are in screenshot pixels, so measure them again if a bar moves in the app.
 
 `public/share.png` is a 1200x630 screenshot of `share.html`.
 

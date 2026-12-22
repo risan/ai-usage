@@ -11,11 +11,18 @@
       width: 1200px;
       height: 630px;
       overflow: hidden;
+      background: var(--sky);
+    }
+
+    .ring {
+      top: -170px;
+      right: -210px;
+      width: 960px;
     }
 
     .copy {
       position: absolute;
-      inset: 52px auto auto 56px;
+      inset: 52px auto auto 60px;
       width: 700px;
     }
 
@@ -25,30 +32,34 @@
     }
 
     h1 {
-      margin-top: 56px;
-      font-size: 104px;
-      line-height: .92;
+      margin-top: 58px;
+      font-size: 106px;
+      line-height: .9;
     }
 
     .copy p {
-      margin-top: 30px;
+      margin-top: 32px;
       font-size: 30px;
       line-height: 1.35;
     }
 
     .card {
       position: absolute;
-      inset: 45px 56px auto auto;
+      inset: 45px 60px auto auto;
       border-radius: 8px;
-      box-shadow: 0 1px 3px #10111633, 0 20px 40px -16px #10111680;
+      box-shadow: var(--lift);
     }
   </style>
 </head>
 <body>
+  <svg class="ring" viewBox="0 0 200 200" aria-hidden="true">
+    <circle cx="100" cy="100" r="80" pathLength="100"/>
+    <circle class="sweep" cx="100" cy="100" r="80" pathLength="100"/>
+  </svg>
   <div class="copy">
     <div class="brand"><img src="public/favicon.svg" width="46" height="46" alt="">AiUsage</div>
     <h1>How much Claude do you have left?</h1>
-    <p>A small Windows app that keeps the answer in your tray. Codex and Antigravity too.</p>
+    <p>The answer, in your Windows tray.<br>Codex and Antigravity too.</p>
   </div>
   <img class="card" src="public/widget.png" width="332" height="539" alt="">
 </body>

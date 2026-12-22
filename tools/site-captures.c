@@ -50,8 +50,8 @@ static const struct {
     {1, "Weekly", "-", 57, 5920},
     {2, "Gemini Models 5-hour", "-", 73, 205},
     {2, "Gemini Models Weekly", "-", 51, 4470},
-    {3, "Balance", "$18.42 USD", -1, 0},
-    {4, "Credits", "$36.80 USD", -1, 0},
+    {3, "Balance", "18.42 USD", -1, 0},
+    {4, "Credits", "36.80 USD", -1, 0},
     {4, "Monthly key limit", "-", 64, 13260}
 };
 

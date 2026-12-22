@@ -6,11 +6,11 @@
   <title>AiUsage: Claude, Codex and Antigravity usage tracker for Windows</title>
   <meta name="description" content="Free Windows tray app that shows your remaining Claude, Codex and Antigravity limits, when they reset, DeepSeek and OpenRouter balances, and token use by model.">
   <meta name="robots" content="max-image-preview:large">
-  <meta name="theme-color" content="#f3a9bf">
+  <meta name="theme-color" content="#f3f3f1">
   <link rel="canonical" href="https://aiusage.risanb.com/">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preload" href="fonts/rokkitt-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="fonts/gelasio-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/special-gothic-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="AiUsage">
@@ -65,9 +65,11 @@
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="page">
-    <a class="brand" href="/"><img src="favicon.svg" width="32" height="32" alt="">AiUsage</a>
+    <a class="brand" href="/"><img src="favicon.svg" width="26" height="26" alt="">AiUsage</a>
     <nav aria-label="Main">
+      <a href="#providers">Providers</a>
       <a href="#install">Install</a>
+      <a href="https://github.com/risan/ai-usage/releases">Release notes</a>
       <a href="https://github.com/risan/ai-usage">GitHub</a>
     </nav>
   </header>
@@ -76,46 +78,39 @@
     <div class="intro">
       <h1>How much Claude do you have left?</h1>
       <p class="lede">AiUsage is a small Windows app that keeps the answer in your tray. It covers Codex and Google Antigravity too, and shows when each limit resets.</p>
-      <div class="get">
-        <a class="download" href="https://github.com/risan/ai-usage/releases/latest/download/AiUsage.exe">Download for Windows</a>
-        <p>Free. 576 KB, no installer.</p>
-      </div>
+      <a class="download" href="https://github.com/risan/ai-usage/releases/latest/download/AiUsage.exe">Download for Windows</a>
+      <p class="small">Free. 576 KB, no installer.</p>
+      <h2>See where your tokens went</h2>
+      <p>Click the tray icon to open the dashboard. It counts tokens by day, provider and model. The buttons in this one work, so try <b>30 days</b> or <b>Model</b>.</p>
+      <p>The cost is what the same tokens would have cost through the API. It is not your bill. It leaves out your subscription fee, and any model without a known price.</p>
     </div>
 
-    <figure class="widget">
-      <img src="widget.png" width="650" height="1056" fetchpriority="high" alt="AiUsage widget. Claude has 68% of its 5-hour limit and 44% of its weekly limit left. Codex, Google, DeepSeek and OpenRouter are listed below it.">
-      <figcaption>Actual size, with sample numbers.</figcaption>
-    </figure>
+    <div class="history" role="group" aria-label="Token history, sample data">
+      <input type="radio" name="days" id="d1" aria-label="Today">
+      <input type="radio" name="days" id="d7" aria-label="7 days" checked>
+      <input type="radio" name="days" id="d30" aria-label="30 days">
+      <input type="radio" name="group" id="by-provider" aria-label="By provider" checked>
+      <input type="radio" name="group" id="by-model" aria-label="By model">
+      <img class="v1" src="dashboard-today.png" width="1960" height="1360" loading="lazy" alt="Today: 8.8M tokens, with models ranked by token use.">
+      <img class="v7p" src="dashboard.png" width="1960" height="1360" loading="lazy" alt="7 days: 52.5M tokens in a daily bar chart split by Claude, Codex, Google and DeepSeek.">
+      <img class="v7m" src="dashboard-models.png" width="1960" height="1360" loading="lazy" alt="7 days: 52.5M tokens in a daily bar chart split by model, with tokens and estimated API cost for each model.">
+      <img class="v30p" src="dashboard-30d.png" width="1960" height="1360" loading="lazy" alt="30 days: 239.5M tokens in a daily bar chart split by Claude, Codex, Google and DeepSeek.">
+      <img class="v30m" src="dashboard-30d-models.png" width="1960" height="1360" loading="lazy" alt="30 days: 239.5M tokens in a daily bar chart split by model, with tokens and estimated API cost for each model.">
+    </div>
 
-    <div class="story">
-      <section aria-labelledby="pin">
-        <h2 id="pin">Pin it and it stays put</h2>
-        <p>Hover over the tray icon for a quick reading, or click it for the full dashboard. If you want your limits in view all day, pin the widget. It stays on top of your other windows<span class="wide">, the same way it is following you down this page</span>.</p>
-        <p>Limits refresh every 10 minutes. You can change that to anything from 5 minutes to an hour, or refresh by hand. The app is built to stay under 20 MB of memory while it waits.</p>
-      </section>
+    <section class="pin" aria-labelledby="pin">
+      <img src="widget.png" width="650" height="1056" loading="lazy" alt="AiUsage widget. Claude has 68% of its 5-hour limit and 44% of its weekly limit left. Codex, Google, DeepSeek and OpenRouter are listed below it.">
+      <div>
+        <h2 id="pin">Pin it on top</h2>
+        <p>Hover over the tray icon for a quick reading. To keep your limits in view all day, pin this widget and it stays on top of your other windows.</p>
+        <h2>What it uses</h2>
+        <p>It is built to stay under 20 MB of memory in the tray. Limits refresh every 10 minutes. You can change that to anything from 5 minutes to an hour, or refresh by hand.</p>
+      </div>
+    </section>
 
-      <section aria-labelledby="tokens">
-        <h2 id="tokens">See where your tokens went</h2>
-        <p>The dashboard counts tokens by day, provider and model. The buttons in this one work, so try <b>30 days</b> or <b>Model</b>.</p>
-        <div class="history" role="group" aria-label="Token history, sample data">
-          <input type="radio" name="days" id="d1" aria-label="Today">
-          <input type="radio" name="days" id="d7" aria-label="7 days" checked>
-          <input type="radio" name="days" id="d30" aria-label="30 days">
-          <input type="radio" name="group" id="by-provider" aria-label="By provider" checked>
-          <input type="radio" name="group" id="by-model" aria-label="By model">
-          <img class="v1" src="dashboard-today.png" width="1960" height="1360" loading="lazy" alt="Today: 8.8M tokens, with models ranked by token use.">
-          <img class="v7p" src="dashboard.png" width="1960" height="1360" loading="lazy" alt="7 days: 52.5M tokens in a daily bar chart split by Claude, Codex, Google and DeepSeek.">
-          <img class="v7m" src="dashboard-models.png" width="1960" height="1360" loading="lazy" alt="7 days: 52.5M tokens in a daily bar chart split by model, with tokens and estimated API cost for each model.">
-          <img class="v30p" src="dashboard-30d.png" width="1960" height="1360" loading="lazy" alt="30 days: 239.5M tokens in a daily bar chart split by Claude, Codex, Google and DeepSeek.">
-          <img class="v30m" src="dashboard-30d-models.png" width="1960" height="1360" loading="lazy" alt="30 days: 239.5M tokens in a daily bar chart split by model, with tokens and estimated API cost for each model.">
-        </div>
-        <p>The cost is what the same tokens would have cost through the API. It is not your bill. It leaves out your subscription fee, and any model without a known price.</p>
-        <p>In the app, your limits sit to the left of this. <a href="dashboard.png">See the whole window</a>.</p>
-      </section>
-
-      <section aria-labelledby="providers">
+    <div class="details">
+      <section class="reads" aria-labelledby="providers">
         <h2 id="providers">What it can read</h2>
-        <p>Use one of these or all five. You choose which ones show up.</p>
         <table>
           <thead>
             <tr><th scope="col">Provider</th><th scope="col">What you see</th><th scope="col">What you need</th></tr>
@@ -133,7 +128,7 @@
             </tr>
             <tr>
               <th scope="row"><i class="google"></i>Google Antigravity</th>
-              <td>Limits for each model group, token history from the day you turn it on</td>
+              <td>Limits by model group, token history once you turn it on</td>
               <td>Antigravity CLI 1.5.22 or later</td>
             </tr>
             <tr>
@@ -148,23 +143,18 @@
             </tr>
           </tbody>
         </table>
-        <p>Some accounts report fewer limits than others. Here is <a href="https://github.com/risan/ai-usage/blob/main/Providers.md">where each number comes from</a>.</p>
+        <p class="small">Use one or all five. Some accounts report fewer limits than others. Here is <a href="https://github.com/risan/ai-usage/blob/main/Providers.md">where each number comes from</a>.</p>
       </section>
 
       <section aria-labelledby="install">
         <h2 id="install">Install it</h2>
         <p>You need 64-bit (x64) Windows and .NET Framework 4.8, which Windows 11 already has. There is no Mac or Linux version, but it can read usage from Ubuntu in WSL.</p>
         <ol>
-          <li>
-            <p><a href="https://github.com/risan/ai-usage/releases/latest/download/AiUsage.exe">Download AiUsage.exe</a> and move it to a folder you will keep. Updates install in the same place.</p>
-          </li>
-          <li>
-            <p>Open it. The file is not code-signed, so Windows may warn you. To check it first, run this in the same folder and compare the result with the <a href="https://github.com/risan/ai-usage/releases/latest/download/SHA256SUMS.txt">published checksum</a>:</p>
+          <li><a href="https://github.com/risan/ai-usage/releases/latest/download/AiUsage.exe">Download AiUsage.exe</a> and move it to a folder you will keep. Updates install in the same place.</li>
+          <li>Open it. The file is not code-signed, so Windows may warn you. To check it first, run this in the same folder and compare the result with the <a href="https://github.com/risan/ai-usage/releases/latest/download/SHA256SUMS.txt">published checksum</a>:
             <div class="code"><code>Get-FileHash .\AiUsage.exe</code><button type="button" hidden>Copy</button></div>
           </li>
-          <li>
-            <p>Codex and Antigravity show up if you are signed in to their command-line tools. For the others, open <b>Settings → Connections</b> to turn on the Claude Code feed or paste your API keys. The <a href="https://github.com/risan/ai-usage/blob/main/Connections.md">connection guide</a> has the details.</p>
-          </li>
+          <li>Codex and Antigravity show up if you are signed in to their command-line tools. For the others, open <b>Settings → Connections</b> to turn on the Claude Code feed or paste your API keys. See the <a href="https://github.com/risan/ai-usage/blob/main/Connections.md">connection guide</a>.</li>
         </ol>
       </section>
 
@@ -177,11 +167,8 @@
   </main>
 
   <footer class="page">
-    <nav aria-label="Project">
-      <a href="https://github.com/risan/ai-usage">Source code</a>
-      <a href="https://github.com/risan/ai-usage/releases">Release notes</a>
-      <a href="https://github.com/risan/ai-usage/issues">Report a problem</a>
-    </nav>
+    <p>All numbers in the screenshots are sample data.</p>
+    <a href="https://github.com/risan/ai-usage/issues">Report a problem</a>
   </footer>
 
   <script>

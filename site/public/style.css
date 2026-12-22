@@ -6,23 +6,26 @@
 }
 
 @font-face {
-  font-family: "Gelasio";
-  src: url("fonts/gelasio-latin.woff2") format("woff2");
+  font-family: "Special Gothic";
+  src: url("fonts/special-gothic-latin.woff2") format("woff2");
   font-weight: 400 700;
   font-display: swap;
 }
 
 :root {
   color-scheme: light;
-  --pink: #f3a9bf;
-  --blush: #fbd3e0;
-  --wine: #430a22;
-  --rule: #430a2247;
+  --paper: #f3f3f1;
+  --ink: #24262b;
+  --soft: #5b5e66;
+  --rule: #d6d6d2;
+  --wine: #7a1f3f;
   --app: #101116;
-  background: var(--pink);
-  color: var(--wine);
-  font: 400 1.1875rem/1.5 "Gelasio", Georgia, serif;
-  scroll-padding-top: 1.5rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 .9375rem/1.45 var(--text);
+  scroll-padding-top: 1rem;
+  --text: "Special Gothic", "Segoe UI", system-ui, sans-serif;
+  --head: "Rokkitt", Rockwell, Georgia, serif;
 }
 
 * {
@@ -30,44 +33,44 @@
 }
 
 ::selection {
-  background: var(--wine);
-  color: var(--blush);
+  background: #ecd3db;
 }
 
 body,
 h1,
 h2,
 p,
-ol,
-figure {
+ol {
   margin: 0;
 }
 
-p {
+p,
+li {
   text-wrap: pretty;
 }
 
-/* Rokkitt has wide word spaces, so tighten them with the letters. */
 h1,
 h2,
-.brand,
-.download {
-  font-family: "Rokkitt", Rockwell, Georgia, serif;
-  font-weight: 700;
-  letter-spacing: -.02em;
-  word-spacing: -.08em;
+.brand {
+  font-family: var(--head);
+  font-weight: 600;
+  letter-spacing: -.015em;
+  word-spacing: -.06em;
 }
 
 h1 {
-  font-size: 5.5rem;
-  line-height: .88;
-  letter-spacing: -.035em;
-  text-wrap: balance;
+  font-size: 2.75rem;
+  line-height: .95;
+  letter-spacing: -.025em;
 }
 
 h2 {
-  font-size: 2.5rem;
-  line-height: 1;
+  font-size: 1.375rem;
+  line-height: 1.15;
+}
+
+b {
+  font-weight: 600;
 }
 
 img {
@@ -77,23 +80,29 @@ img {
 }
 
 a {
-  color: inherit;
+  color: var(--wine);
+  text-decoration-color: #7a1f3f66;
   text-decoration-thickness: 1px;
-  text-underline-offset: .16em;
+  text-underline-offset: .18em;
 }
 
 a:hover {
-  text-decoration-thickness: 2px;
+  text-decoration-color: currentColor;
 }
 
 :focus-visible {
-  outline: 3px solid var(--wine);
-  outline-offset: 3px;
+  outline: 2px solid var(--wine);
+  outline-offset: 2px;
 }
 
 .page {
-  width: min(64rem, 100% - 4rem);
+  width: min(81rem, 100% - 3rem);
   margin-inline: auto;
+}
+
+.small {
+  color: var(--soft);
+  font-size: .875rem;
 }
 
 .skip-link {
@@ -101,7 +110,7 @@ a:hover {
   z-index: 2;
   inset: .5rem auto auto .5rem;
   padding: .4rem .7rem;
-  background: var(--blush);
+  background: #fff;
   transform: translateY(-200%);
 }
 
@@ -110,120 +119,122 @@ a:hover {
 }
 
 header,
-nav {
+header nav,
+footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .25rem 1.5rem;
+  gap: .25rem 1.25rem;
+}
+
+header,
+footer {
+  justify-content: space-between;
 }
 
 header {
-  justify-content: space-between;
-  padding-block: 1.25rem;
+  padding-block: .85rem;
+}
+
+header nav a {
+  color: var(--ink);
+  text-decoration-color: transparent;
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: .6rem;
-  font-size: 1.75rem;
+  gap: .5rem;
+  color: var(--ink);
+  font-size: 1.375rem;
   line-height: 1;
   text-decoration: none;
 }
 
-/* The widget is pinned beside the page, as it is on a desktop. */
 main {
   display: grid;
-  grid-template: "intro widget" auto "story widget" 1fr / minmax(0, 43rem) 325px;
-  justify-content: space-between;
-  gap: 3.5rem 3rem;
-  padding-top: 1.5rem;
+  grid-template: "intro history" auto "pin history" 1fr "pin details" auto / 325px minmax(0, 1fr);
+  column-gap: 2.25rem;
+  align-items: start;
+  padding-top: .35rem;
   outline: 0;
 }
 
-.intro {
-  grid-area: intro;
+main p + p {
+  margin-top: .5rem;
 }
 
-.lede {
-  max-width: 34rem;
-  margin-top: 1.5rem;
-  font-size: 1.375rem;
-  line-height: 1.42;
+main h2 + * {
+  margin-top: .3rem;
 }
 
-.get {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .75rem 1.25rem;
+.intro { grid-area: intro; }
+.history { grid-area: history; }
+.pin { grid-area: pin; }
+.details { grid-area: details; }
+
+.pin,
+.details {
   margin-top: 1.75rem;
 }
 
+.lede {
+  margin-top: .85rem;
+  font-size: 1.0625rem;
+}
+
 .download {
-  padding: .8rem 1.4rem .7rem;
+  display: block;
+  margin-top: 1rem;
+  padding: .7rem 1rem;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 5px;
   background: var(--wine);
   color: #fff;
-  font-size: 1.5rem;
-  line-height: 1;
-  letter-spacing: -.01em;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
   text-decoration: none;
 }
 
 .download:hover {
-  background: #6b1538;
+  background: #621631;
 }
 
-.widget {
-  grid-area: widget;
-  position: sticky;
-  top: 1.5rem;
-  align-self: start;
+.download + .small {
+  margin-top: .4rem;
 }
 
-.widget img,
-.history {
+.intro h2 {
+  margin-top: 1.5rem;
+}
+
+.history,
+.pin img {
   border-radius: 8px;
-  box-shadow: 0 1.25rem 2.5rem -1rem #430a22a6;
+  box-shadow: 0 1px 3px #10111633, 0 10px 24px -10px #10111666;
 }
 
-.widget figcaption {
-  margin-top: .8rem;
-  font-size: 1rem;
-  line-height: 1.4;
-}
-
-.story {
-  grid-area: story;
-}
-
-section + section {
-  margin-top: 3.5rem;
-}
-
-section > p {
-  max-width: 38rem;
-  margin-top: .8rem;
-}
-
-/* The analytics half of the dashboard, cropped from the full screenshot.
-   The radio buttons sit on top of the app's own toggles. */
+/* The full dashboard screenshot. --x0, --y0, --w and --h pick the part to show,
+   in screenshot pixels. The radio buttons sit on top of the app's own toggles. */
 .history {
+  --x0: 0;
+  --y0: 0;
+  --w: 1960;
+  --h: 1360;
   position: relative;
-  aspect-ratio: 1260 / 1212;
-  margin-block: 1.4rem;
+  aspect-ratio: var(--w) / var(--h);
   overflow: hidden;
   background: var(--app);
 }
 
 .history img {
   position: absolute;
-  top: calc(-84 / 1212 * 100%);
-  left: calc(-664 / 1260 * 100%);
+  top: calc(var(--y0) / var(--h) * -100%);
+  left: calc(var(--x0) / var(--w) * -100%);
   display: none;
-  width: calc(1960 / 1260 * 100%);
+  width: calc(1960 / var(--w) * 100%);
   max-width: none;
 }
 
@@ -238,11 +249,12 @@ section > p {
 .history input {
   position: absolute;
   z-index: 1;
-  top: 3.4%;
-  width: 7.9%;
-  height: max(4.2%, 1.75rem);
+  top: calc((var(--y) - var(--y0)) / var(--h) * 100%);
+  left: calc((var(--x) - var(--x0)) / var(--w) * 100%);
+  width: calc(var(--size) / var(--w) * 100%);
+  height: 1.75rem;
   margin: 0;
-  border-radius: 6px;
+  border-radius: 5px;
   appearance: none;
   cursor: pointer;
   transform: translateY(-50%);
@@ -257,84 +269,98 @@ section > p {
   outline-offset: 0;
 }
 
-#d1 { left: 74.9%; }
-#d7 { left: 82.9%; }
-#d30 { left: 90.9%; }
-
-#by-provider,
-#by-model {
-  top: 20.4%;
-  width: 10.1%;
-}
-
-#by-provider { left: 76%; }
-#by-model { left: 86.2%; }
+#d1 { --x: 1608; --y: 125; --size: 99; }
+#d7 { --x: 1708; --y: 125; --size: 99; }
+#d30 { --x: 1808; --y: 125; --size: 101; }
+#by-provider { --x: 1622; --y: 331; --size: 127; }
+#by-model { --x: 1750; --y: 331; --size: 127; }
 
 .history:has(#d1:checked) :is(#by-provider, #by-model) {
   display: none;
 }
 
+.pin > div {
+  margin-top: .9rem;
+}
+
+.pin p + h2 {
+  margin-top: 1.1rem;
+}
+
+.details {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 1.5rem 2.25rem;
+}
+
+.reads {
+  grid-column: 1 / -1;
+}
+
 table {
   width: 100%;
-  margin-block: 1.2rem 1rem;
   border-collapse: collapse;
-  font-size: 1.0625rem;
-  line-height: 1.4;
 }
 
 th,
 td {
-  padding: .75rem 1.5rem .75rem 0;
+  padding: .4rem 1.25rem .4rem 0;
   border-bottom: 1px solid var(--rule);
   text-align: left;
-  vertical-align: top;
 }
 
 thead th {
-  padding-block: 0 .4rem;
+  padding-block: .15rem .3rem;
+  color: var(--soft);
+  font-size: .875rem;
   font-weight: 400;
+}
+
+td:last-child {
+  padding-right: 0;
+  white-space: nowrap;
 }
 
 tbody th {
   position: relative;
-  padding-left: calc(28px + .7rem);
-  font-weight: 700;
-}
-
-tbody th,
-tbody td {
-  padding-top: .85rem;
+  padding-left: 2.15rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 /* The app's own provider icons, cut from the widget screenshot. */
 tbody i {
   position: absolute;
+  top: calc(50% - 12px);
   left: 0;
-  width: 28px;
-  height: 28px;
-  margin-top: -.05rem;
-  border-radius: 6px;
-  background: url("widget.png") -33px var(--y) / 404px;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  background: url("widget.png") -27.5px var(--y) / 342px;
 }
 
-.claude { --y: -91px; }
-.codex { --y: -214px; }
-.google { --y: -337px; }
-.deepseek { --y: -460px; }
-.openrouter { --y: -545px; }
+.claude { --y: -77px; }
+.codex { --y: -181px; }
+.google { --y: -285px; }
+.deepseek { --y: -389px; }
+.openrouter { --y: -461px; }
+
+table + .small {
+  margin-top: .5rem;
+}
 
 ol {
-  max-width: 38rem;
-  margin-top: 1rem;
-  padding-left: 1.5rem;
+  padding-left: 1.2rem;
 }
 
+main p + ol,
 li + li {
-  margin-top: .8rem;
+  margin-top: .4rem;
 }
 
 li::marker {
-  font-weight: 700;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
 }
 
 .code {
@@ -342,95 +368,122 @@ li::marker {
   align-items: center;
   justify-content: space-between;
   gap: .5rem;
-  min-height: 2.75rem;
-  margin-top: .7rem;
-  padding: .3rem .4rem .3rem .9rem;
-  border-radius: 6px;
-  background: var(--blush);
+  margin-top: .35rem;
+  padding: .2rem .25rem .2rem .6rem;
+  border-radius: 5px;
+  background: #e5e5e1;
 }
 
 code {
-  font: .9375rem/1.5 "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  font: .8125rem/1.6 "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  overflow-x: auto;
+  white-space: nowrap;
 }
 
 .code button {
-  padding: .3rem .8rem;
-  border: 0;
+  padding: .15rem .6rem;
+  border: 1px solid #c5c5c0;
   border-radius: 4px;
-  background: var(--wine);
-  color: #fff;
-  font: 400 1rem/1.4 "Gelasio", Georgia, serif;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: .8125rem;
   cursor: pointer;
 }
 
 .code button:hover {
-  background: #6b1538;
+  border-color: var(--soft);
 }
 
 footer {
-  margin-top: 3.5rem;
-  padding-block: 1.25rem 2rem;
+  margin-top: 1.5rem;
+  padding-block: .8rem 1.1rem;
   border-top: 1px solid var(--rule);
+  color: var(--soft);
+  font-size: .875rem;
 }
 
-/* Short windows cannot fit the whole widget, so let it scroll away. */
-@media (max-height: 38rem) {
-  .widget {
-    position: static;
-  }
-
-  .wide {
-    display: none;
-  }
-}
-
-@media (max-width: 77rem) {
-  h1 {
-    font-size: clamp(3.25rem, 6.6vw, 5.5rem);
-  }
-
+@media (max-width: 70rem) {
   main {
-    grid-template-columns: minmax(0, 1fr) 325px;
-    column-gap: 2.5rem;
-  }
-}
-
-@media (max-width: 54rem) {
-  .page {
-    width: min(43rem, 100% - 2.5rem);
+    grid-template-columns: 260px minmax(0, 1fr);
+    column-gap: 1.75rem;
   }
 
   h1 {
-    font-size: clamp(3.25rem, 15.5vw, 5.5rem);
-  }
-
-  h2 {
     font-size: 2.25rem;
   }
 
-  main {
-    display: block;
-    padding-top: .5rem;
+  .details {
+    column-gap: 1.75rem;
   }
 
-  .lede {
-    font-size: 1.25rem;
-  }
-
-  .widget {
-    position: static;
-    width: min(325px, 100%);
-    margin-block: 2.5rem 3rem;
-  }
-
-  .wide {
-    display: none;
+  tbody th,
+  td:last-child {
+    white-space: normal;
   }
 }
 
-@media (max-width: 36rem) {
+@media (max-width: 62rem) {
+  main {
+    display: block;
+  }
+
+  main > * + * {
+    margin-top: 1.5rem;
+  }
+
+  h1 {
+    font-size: 2.75rem;
+  }
+
+  .download {
+    display: inline-block;
+  }
+
+  .pin {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem 1.5rem;
+    align-items: center;
+  }
+
+  .pin img {
+    width: 325px;
+  }
+
+  .pin > div {
+    flex: 1 1 15rem;
+    margin: 0;
+  }
+}
+
+@media (max-width: 40rem) {
+  .page {
+    width: calc(100% - 2rem);
+  }
+
   :root {
-    font-size: 1.125rem;
+    font-size: 1.0625rem;
+  }
+
+  header nav a:nth-child(-n + 3) {
+    display: none;
+  }
+
+  h1 {
+    font-size: 2.5rem;
+  }
+
+  /* Only the token history fits at a readable size. The widget shows the limits. */
+  .history {
+    --x0: 664;
+    --y0: 84;
+    --w: 1260;
+    --h: 1212;
+  }
+
+  .details {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   thead {
@@ -447,32 +500,26 @@ footer {
   }
 
   tr {
-    padding-block: .85rem;
+    padding-block: .5rem;
     border-bottom: 1px solid var(--rule);
   }
 
   tbody th,
   tbody td {
-    padding: 0;
+    padding: 0 0 0 2.15rem;
     border: 0;
   }
 
-  tbody th,
-  tbody td {
-    padding-left: calc(28px + .7rem);
+  tbody i {
+    top: 0;
+  }
+
+  tbody td:last-child {
+    color: var(--soft);
   }
 
   tbody td:last-child::before {
     content: "Needs: ";
-  }
-
-  .code {
-    margin-left: -1.5rem;
-  }
-
-  code {
-    font-size: .8125rem;
-    white-space: nowrap;
   }
 }
 

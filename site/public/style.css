@@ -926,7 +926,9 @@ footer {
     max-width: 12em;
   }
 
+  /* A set height, because cqh is 0 when only min-height sizes the stage. */
   .stage {
+    height: 43rem;
     border-radius: 0;
   }
 
@@ -959,6 +961,7 @@ footer {
 
   .stage {
     --shift: 0px;
+    height: auto;
     min-height: 38.5rem;
     transition: --tint .6s, min-height .45s cubic-bezier(.3, .8, .25, 1);
   }

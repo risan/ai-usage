@@ -32,8 +32,27 @@ const questions = document.querySelectorAll('.asks a');
 const option = (id) => dashboard.querySelector('#' + id);
 const narrow = matchMedia('(max-width: 44rem)');
 const stacked = matchMedia('(max-width: 60rem)');
+const desk = stage.querySelector('.desk');
 let lastDashboard = 'week';
 let lastOpen = 'left';
+
+// Where things sit on the desktop, so the wallpaper can follow them.
+function layout() {
+  const edge = stage.getBoundingClientRect();
+  const box = (el) => {
+    const { left, top, width, height } = el.getBoundingClientRect();
+    return [left - edge.left, top - edge.top, width, height];
+  };
+  const [dx, dy, dw, dh] = box(desk);
+  const [px, py, pw, ph] = box(stage.querySelector('.pitch'));
+  const right = innerWidth - edge.left;
+  return {
+    app: [dx + dw / 2, dy + dh / 2, Math.max(Math.min(dw * .42, dh * .58), 200)],
+    tray: [right - (stacked.matches ? 200 : 290), edge.height - (stacked.matches ? 130 : 200)],
+    quiet: [px, py, px + pw, py + ph],
+  };
+}
+const setWallpaper = wallpaper(stage.querySelector('.wallpaper'), layout, still);
 
 function drawWidget(delay) {
   [234, 284, 432, 482, 630, 680, 1002].forEach((y, i) =>
@@ -65,6 +84,7 @@ function openTray(open) {
 function show(view, delay) {
   const wide = view !== 'left' && view !== 'tray';
   stage.dataset.view = view;
+  setWallpaper(view);
   stage.classList.toggle('wide', wide);
   widget.inert = view !== 'left';
   dashboard.inert = !wide;
@@ -92,8 +112,11 @@ questions.forEach((link) => {
       option(view === 'week' ? 'by-provider' : 'by-model').checked = true;
     }
     show(view, 280);
-    // The app sits below the questions here, so bring it into view once it has resized.
-    if (stacked.matches) setTimeout(() => stage.scrollIntoView({ block: 'nearest' }), 460);
+    // The questions scroll sideways here, and the app sits above them.
+    if (stacked.matches) {
+      link.closest('li').scrollIntoView({ block: 'nearest', inline: 'center' });
+      if (desk.getBoundingClientRect().top < 0) desk.scrollIntoView();
+    }
   };
 });
 
@@ -145,11 +168,11 @@ tick();
 
 // Checksum command
 
-const copy = document.querySelector('.code button');
+const copy = document.querySelector('.terminal button');
 if (navigator.clipboard) {
   copy.hidden = false;
   copy.onclick = async () => {
-    await navigator.clipboard.writeText(copy.previousElementSibling.textContent);
+    await navigator.clipboard.writeText(document.querySelector('.terminal code').textContent);
     copy.textContent = 'Copied';
     setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
   };

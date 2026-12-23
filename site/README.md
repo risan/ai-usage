@@ -8,13 +8,25 @@ From `site/`, run `python -m http.server 8000 --bind 127.0.0.1 --directory publi
 
 ## Images
 
-`tools/site-captures.ps1` renders the app screenshots with sample data. Copy `dashboard-7d.png` to `public/dashboard.png` and the rest under their own names. Replace them all together so the dates and totals match, then update the totals in the `alt` text.
+`tools/site-captures.ps1` renders the app screenshots with sample data as PNG. Rename `dashboard-7d.png` to `dashboard.png`, then convert each one to lossless WebP in `public/`:
 
-On phones the dashboard is cropped to its token history with CSS. The working buttons sit on top of the app's own controls, so check their positions in `style.css` if the app layout changes. The tray tooltip is text in `index.html` and has to match the sample data. The provider icons are cut from `widget.png` the same way.
+```sh
+ffmpeg -i widget.png -c:v libwebp -lossless 1 -compression_level 6 -quality 100 -pix_fmt bgra public/widget.webp
+```
+
+Replace them all together so the dates and totals match, then update the totals in the `alt` text. Also copy `dashboard.png` to `public/`, because the main README shows it.
+
+On phones the dashboard is cropped to its token history with CSS. The working buttons sit on top of the app's own controls, so check their positions in `style.css` if the app layout changes. The tray tooltip is text in `index.html` and has to match the sample data. The provider icons are cut from `widget.webp` the same way.
 
 `public/site.js` animates the screenshots by covering each bar with a patch and pulling it away. The patch positions are in screenshot pixels, so measure them again if a bar moves in the app.
 
-`public/share.png` is a 1200x630 screenshot of `share.html`.
+`public/wallpaper.js` draws the hero background with WebGL, with one shape for each question. It keeps bright light away from the headline, so check the text contrast if you change a shape. Without WebGL the CSS background on `.stage` shows instead.
+
+`public/share.jpg` is a 1200x630 JPEG screenshot of `share.html`. Serve `site/` to take it, because the page loads files from `public/`.
+
+## Caching
+
+`public/_headers` lets browsers keep fonts for a year and screenshots for a day. Give a font a new file name when you change it.
 
 ## Deploy
 

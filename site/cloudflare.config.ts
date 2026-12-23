@@ -5,5 +5,6 @@ export default {
     domains: ["aiusage.risanb.com"],
     workersDev: false,
     previewUrls: false,
+    assets: { notFoundHandling: "404-page" },
   },
 };

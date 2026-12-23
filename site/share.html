@@ -5,36 +5,29 @@
   <meta name="viewport" content="width=1200, initial-scale=1">
   <title>AiUsage social preview</title>
   <link rel="stylesheet" href="public/style.css">
+  <script src="public/wallpaper.js"></script>
   <style>
     body {
-      position: relative;
       width: 1200px;
       height: 630px;
       overflow: hidden;
-      background: var(--sky);
-    }
-
-    .ring {
-      top: -170px;
-      right: -210px;
-      width: 960px;
     }
 
     .copy {
       position: absolute;
       inset: 52px auto auto 60px;
       width: 700px;
+      color: #fff;
     }
 
     .brand {
       gap: 14px;
-      font-size: 40px;
+      font-size: 32px;
     }
 
     h1 {
-      margin-top: 58px;
-      font-size: 106px;
-      line-height: .9;
+      margin-top: 78px;
+      font-size: 80px;
     }
 
     .copy p {
@@ -45,22 +38,26 @@
 
     .card {
       position: absolute;
-      inset: 45px 60px auto auto;
-      border-radius: 8px;
+      inset: 45px 90px auto auto;
+      border-radius: 9px;
       box-shadow: var(--lift);
     }
   </style>
 </head>
 <body>
-  <svg class="ring" viewBox="0 0 200 200" aria-hidden="true">
-    <circle cx="100" cy="100" r="80" pathLength="100"/>
-    <circle class="sweep" cx="100" cy="100" r="80" pathLength="100"/>
-  </svg>
+  <canvas class="wallpaper"></canvas>
   <div class="copy">
     <div class="brand"><img src="public/favicon.svg" width="46" height="46" alt="">AiUsage</div>
     <h1>How much Claude do you have left?</h1>
     <p>The answer, in your Windows tray.<br>Codex and Antigravity too.</p>
   </div>
-  <img class="card" src="public/widget.png" width="332" height="539" alt="">
+  <img class="card" src="public/widget.webp" width="332" height="539" alt="">
+  <script>
+    wallpaper(document.querySelector('canvas'), () => ({
+      app: [944, 315, 330],
+      tray: [1000, 500],
+      quiet: [60, 0, 640, 630],
+    }), { matches: true });
+  </script>
 </body>
 </html>

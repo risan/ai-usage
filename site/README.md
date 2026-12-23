@@ -26,7 +26,7 @@ On phones the dashboard is cropped to its token history with CSS. The working bu
 
 ## Caching
 
-`public/_headers` lets browsers keep fonts for a year and screenshots for a day. Give a font a new file name when you change it.
+Browsers check every file for changes on each visit, which is Cloudflare's default. Do not add a longer `Cache-Control` in `public/_headers`: it also applies to 404 responses, so a visitor who loads the page during a deploy can keep a missing file for that long. The `?v=2` on the screenshots and the headline font skips copies cached that way.
 
 ## Deploy
 

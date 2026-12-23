@@ -11,7 +11,7 @@
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="preload" href="fonts/special-gothic-expanded-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/special-gothic-expanded-latin.woff2?v=2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/special-gothic-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
   <script src="wallpaper.js" defer></script>
@@ -101,7 +101,7 @@
       <div class="desk" role="group" aria-label="AiUsage on a Windows desktop, with sample data">
         <div class="window">
           <div class="widget">
-            <img src="widget.webp" width="650" height="1056" fetchpriority="high" alt="AiUsage widget. Claude has 68% of its 5-hour limit and 44% of its weekly limit left. Codex, Google, DeepSeek and OpenRouter are listed below it.">
+            <img src="widget.webp?v=2" width="650" height="1056" fetchpriority="high" alt="AiUsage widget. Claude has 68% of its 5-hour limit and 44% of its weekly limit left. Codex, Google, DeepSeek and OpenRouter are listed below it.">
             <button class="expand" type="button" aria-label="Expand to the dashboard" hidden></button>
           </div>
           <div class="history" role="group" aria-label="Token history, sample data">
@@ -111,11 +111,11 @@
             <input type="radio" name="days" id="d30" aria-label="30 days">
             <input type="radio" name="group" id="by-provider" aria-label="By provider" checked>
             <input type="radio" name="group" id="by-model" aria-label="By model">
-            <img class="v1" src="dashboard-today.webp" width="1960" height="1360" loading="lazy" alt="Today: 8.8M tokens, with models ranked by token use.">
-            <img class="v7p" src="dashboard.webp" width="1960" height="1360" loading="lazy" alt="7 days: 52.5M tokens in a daily bar chart split by Claude, Codex, Google and DeepSeek.">
-            <img class="v7m" src="dashboard-models.webp" width="1960" height="1360" loading="lazy" alt="7 days: 52.5M tokens in a daily bar chart split by model, with tokens and estimated API cost for each model.">
-            <img class="v30p" src="dashboard-30d.webp" width="1960" height="1360" loading="lazy" alt="30 days: 239.5M tokens in a daily bar chart split by Claude, Codex, Google and DeepSeek.">
-            <img class="v30m" src="dashboard-30d-models.webp" width="1960" height="1360" loading="lazy" alt="30 days: 239.5M tokens in a daily bar chart split by model, with tokens and estimated API cost for each model.">
+            <img class="v1" src="dashboard-today.webp?v=2" width="1960" height="1360" loading="lazy" alt="Today: 8.8M tokens, with models ranked by token use.">
+            <img class="v7p" src="dashboard.webp?v=2" width="1960" height="1360" loading="lazy" alt="7 days: 52.5M tokens in a daily bar chart split by Claude, Codex, Google and DeepSeek.">
+            <img class="v7m" src="dashboard-models.webp?v=2" width="1960" height="1360" loading="lazy" alt="7 days: 52.5M tokens in a daily bar chart split by model, with tokens and estimated API cost for each model.">
+            <img class="v30p" src="dashboard-30d.webp?v=2" width="1960" height="1360" loading="lazy" alt="30 days: 239.5M tokens in a daily bar chart split by Claude, Codex, Google and DeepSeek.">
+            <img class="v30m" src="dashboard-30d-models.webp?v=2" width="1960" height="1360" loading="lazy" alt="30 days: 239.5M tokens in a daily bar chart split by model, with tokens and estimated API cost for each model.">
           </div>
           <button class="close" type="button" aria-label="Close to tray" hidden></button>
         </div>
@@ -143,7 +143,7 @@
     <!-- Each question opens the view of the app that answers it. -->
     <ul class="asks page">
       <li>
-        <h2><a href="widget.webp" data-view="left" aria-current="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="tone" cx="13.500" cy="13.500" r="6.500"/><path d="M20 12a8 8 0 1 1-2.300-5.600L20 8.700"/><path d="M20 4.200v4.500h-4.500M12 7.800V12l2.900 1.900"/></svg>When do my limits reset?</a></h2>
+        <h2><a href="widget.webp?v=2" data-view="left" aria-current="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="tone" cx="13.500" cy="13.500" r="6.500"/><path d="M20 12a8 8 0 1 1-2.300-5.600L20 8.700"/><path d="M20 4.200v4.500h-4.500M12 7.800V12l2.900 1.900"/></svg>When do my limits reset?</a></h2>
         <p>What is left, and when each limit resets. Pin it to keep it on top.</p>
       </li>
       <li>
@@ -151,15 +151,15 @@
         <p>Hover over the tray icon for the lowest limit of each provider.</p>
       </li>
       <li>
-        <h2><a href="dashboard.webp" data-view="week"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="tone" d="M4 14h4v7H4zM10.200 11h4v10h-4zM16.400 13h4v8h-4z"/><path d="M4 9.500h4V21H4zM10.200 4h4v17h-4zM16.400 7h4v14h-4zM4 14h4M10.200 11h4M16.400 13h4"/></svg>Where did my tokens go?</a></h2>
+        <h2><a href="dashboard.webp?v=2" data-view="week"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="tone" d="M4 14h4v7H4zM10.200 11h4v10h-4zM16.400 13h4v8h-4z"/><path d="M4 9.500h4V21H4zM10.200 4h4v17h-4zM16.400 7h4v14h-4zM4 14h4M10.200 11h4M16.400 13h4"/></svg>Where did my tokens go?</a></h2>
         <p>One bar for each day, split by provider. Look back 7&nbsp;or 30&nbsp;days.</p>
       </li>
       <li>
-        <h2><a href="dashboard-today.webp" data-view="today"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="tone" x="3" y="4" width="18" height="4.200" rx="1.400"/><rect x="3" y="4" width="18" height="4.200" rx="1.400"/><rect x="3" y="10" width="12" height="4.200" rx="1.400"/><rect x="3" y="16" width="6.500" height="4.200" rx="1.400"/></svg>What did I use today?</a></h2>
+        <h2><a href="dashboard-today.webp?v=2" data-view="today"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="tone" x="3" y="4" width="18" height="4.200" rx="1.400"/><rect x="3" y="4" width="18" height="4.200" rx="1.400"/><rect x="3" y="10" width="12" height="4.200" rx="1.400"/><rect x="3" y="16" width="6.500" height="4.200" rx="1.400"/></svg>What did I use today?</a></h2>
         <p>Today’s models, with the busiest at the top.</p>
       </li>
       <li>
-        <h2><a href="dashboard-models.webp" data-view="models"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="tone" d="M14.200 2.800a7.200 7.200 0 0 1 7 7h-7z"/><path d="M14.200 2.800a7.200 7.200 0 0 1 7 7h-7z"/><path d="M10.800 5a8.100 8.100 0 1 0 8.200 8.200h-8.200zM10.800 13.200l-5.700 5.700"/></svg>Which model costs most?</a></h2>
+        <h2><a href="dashboard-models.webp?v=2" data-view="models"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="tone" d="M14.200 2.800a7.200 7.200 0 0 1 7 7h-7z"/><path d="M14.200 2.800a7.200 7.200 0 0 1 7 7h-7z"/><path d="M10.800 5a8.100 8.100 0 1 0 8.200 8.200h-8.200zM10.800 13.200l-5.700 5.700"/></svg>Which model costs most?</a></h2>
         <p>See each model at API prices. It is an estimate, not your bill.</p>
       </li>
     </ul>

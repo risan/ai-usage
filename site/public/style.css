@@ -1,6 +1,6 @@
 @font-face {
   font-family: "Special Gothic Expanded";
-  src: url("fonts/special-gothic-expanded-latin.woff2") format("woff2");
+  src: url("fonts/special-gothic-expanded-latin.woff2?v=2") format("woff2");
   font-weight: 400;
   font-display: swap;
 }
@@ -808,7 +808,7 @@ tbody i {
   width: 24px;
   height: 24px;
   border-radius: 5px;
-  background: url("widget.webp") -27.75px var(--y) / 346.5px;
+  background: url("widget.webp?v=2") -27.75px var(--y) / 346.5px;
 }
 
 .claude { --y: -78px; }
